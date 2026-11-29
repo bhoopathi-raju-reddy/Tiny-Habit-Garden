@@ -1,0 +1,89 @@
+:root {
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  color: #493d31;
+  background: #f8f6ec;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  color-scheme: light;
+
+  --color-cream: #f8f6ec;
+  --color-paper: #fffdf7;
+  --color-paper-deep: #f1eddf;
+  --color-green: #527b52;
+  --color-green-dark: #315d3c;
+  --color-green-soft: #e4eedc;
+  --color-green-pale: #f0f5e9;
+  --color-peach: #f6dfcf;
+  --color-butter: #f4e8ad;
+  --color-blush: #f4deda;
+  --color-brown: #493d31;
+  --color-brown-soft: #746656;
+  --color-border: #e6dfce;
+  --color-focus: #315d3c;
+  --shadow-card: 0 12px 30px rgb(75 63 44 / 8%);
+  --radius-card: 22px;
+  --radius-control: 14px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-cream);
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  color: var(--color-brown);
+  background:
+    radial-gradient(ellipse at 12% 0%, rgb(244 232 173 / 20%), transparent 34rem),
+    var(--color-cream);
+}
+
+button,
+input {
+  font: inherit;
+}
+
+button {
+  color: inherit;
+}
+
+button:not(:disabled) {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: var(--color-green-dark);
+  background: var(--color-butter);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
