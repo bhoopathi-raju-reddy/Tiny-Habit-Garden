@@ -4,7 +4,17 @@ import {
   toggleCompletion,
   validateHabitName,
 } from "../logic/habits";
-import type { Habit } from "../logic/types";
+import {
+  evaluateHabitStatus,
+  getDefaultSpecies,
+  validateDifficultyRules,
+} from "../logic/gardenLogic";
+import { GARDEN_RULES } from "../logic/constants";
+import type {
+  GardenHabit,
+  GardenHabitInput,
+  GoalOutcome,
+} from "../logic/types";
 import {
   HABIT_STORAGE_KEY,
   readStoredHabits,
@@ -24,17 +34,35 @@ export type HabitActionResult = {
 };
 
 type HabitState = {
-  habits: Habit[];
+  habits: GardenHabit[];
   growthTotals: Record<string, number>;
   storageIssue: StorageIssue | null;
 };
 
-function createHabit(name: string): Habit {
+function createHabit(input: GardenHabitInput): GardenHabit {
+  const createdAt = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
-    name,
-    createdAt: new Date().toISOString(),
+    ...input,
+    createdAt,
     completions: [],
+    growthTotal: 0,
+    status: "active",
+    goalOutcome: input.difficulty === "hard" ? "pending" : null,
+    goalOutcomeNote: null,
+    completionNotes: {},
+  };
+}
+
+function createEasyInput(name: string): GardenHabitInput {
+  return {
+    name,
+    difficulty: "easy",
+    durationType: "ongoing",
+    startDate: getTodayString(),
+    endDate: null,
+    plantSpecies: getDefaultSpecies("easy"),
+    goalText: null,
   };
 }
 
@@ -75,14 +103,22 @@ export function useHabits() {
     }
   }, [habits, growthTotals]);
 
-  function addHabit(name: string): HabitActionResult {
-    const validation = validateHabitName(name);
-    if (validation.error) return { error: validation.error };
+  function addHabit(input: GardenHabitInput): HabitActionResult {
+    const nameValidation = validateHabitName(input.name);
+    if (nameValidation.error) return { error: nameValidation.error };
+    const normalizedInput = {
+      ...input,
+      name: nameValidation.value,
+      goalText: input.goalText?.trim() || null,
+    };
+    const ruleError = validateDifficultyRules(normalizedInput);
+    if (ruleError) return { error: ruleError };
 
     const duplicate = habits.some(
-      (habit) => habit.name.toLowerCase() === validation.value.toLowerCase(),
+      (habit) =>
+        habit.name.toLowerCase() === nameValidation.value.toLowerCase(),
     );
-    const newHabit = createHabit(validation.value);
+    const newHabit = createHabit(normalizedInput);
     setState((current) => ({
       ...current,
       habits: [...current.habits, newHabit],
@@ -90,7 +126,7 @@ export function useHabits() {
     }));
 
     return duplicate
-      ? { warning: duplicateNameWarning(validation.value) }
+      ? { warning: duplicateNameWarning(nameValidation.value) }
       : {};
   }
 
@@ -134,13 +170,19 @@ export function useHabits() {
       const habit = current.habits.find((item) => item.id === id);
       if (!habit) return current;
 
-      const updatedHabit = toggleCompletion(habit, today);
+      const completionUpdate = toggleCompletion(habit, today);
+      const growthTotal = Math.max(
+        current.growthTotals[id] ?? habit.growthTotal,
+        completionUpdate.completions.length,
+      );
+      const updatedHabit: GardenHabit = {
+        ...habit,
+        completions: completionUpdate.completions,
+        growthTotal,
+      };
       const growthTotals = {
         ...current.growthTotals,
-        [id]: Math.max(
-          current.growthTotals[id] ?? habit.completions.length,
-          updatedHabit.completions.length,
-        ),
+        [id]: growthTotal,
       };
 
       return {
@@ -153,8 +195,90 @@ export function useHabits() {
     });
   }
 
+  function setGoalOutcome(
+    id: string,
+    outcome: Exclude<GoalOutcome, "pending">,
+    note: string,
+  ): HabitActionResult {
+    const habit = habits.find((item) => item.id === id);
+    if (!habit) return { error: "This plant is no longer in your garden." };
+    if (!evaluateHabitStatus(habit, getTodayString()).needsReflection) {
+      return { error: "Your reflection will be ready after the goal deadline." };
+    }
+
+    const trimmedNote = note.trim();
+    if (trimmedNote.length > GARDEN_RULES.text.maximumJournalNoteLength) {
+      return {
+        error: `Keep notes to ${GARDEN_RULES.text.maximumJournalNoteLength} characters or fewer.`,
+      };
+    }
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: outcome === "reached" ? "completed" : "withered",
+              goalOutcome: outcome,
+              goalOutcomeNote: trimmedNote || null,
+            }
+          : item,
+      ),
+    }));
+    return {};
+  }
+
+  function replantHabit(
+    id: string,
+    input: GardenHabitInput,
+  ): HabitActionResult {
+    const oldHabit = habits.find((item) => item.id === id);
+    if (!oldHabit) return { error: "This plant is no longer in your garden." };
+    const lifecycle = evaluateHabitStatus(oldHabit, getTodayString());
+    if (lifecycle.status !== "withered") {
+      return { error: "Replanting is available when a plant has withered." };
+    }
+
+    const nameValidation = validateHabitName(input.name);
+    if (nameValidation.error) return { error: nameValidation.error };
+    const normalizedInput = {
+      ...input,
+      name: nameValidation.value,
+      goalText: input.goalText?.trim() || null,
+    };
+    const ruleError = validateDifficultyRules(normalizedInput);
+    if (ruleError) return { error: ruleError };
+
+    const duplicate = habits.some(
+      (habit) =>
+        habit.name.toLowerCase() === nameValidation.value.toLowerCase(),
+    );
+    const newHabit = createHabit(normalizedInput);
+    setState((current) => ({
+      ...current,
+      habits: [
+        ...current.habits.map((item) =>
+          item.id === id
+            ? {
+                ...item,
+              status: "withered" as const,
+                goalOutcome: lifecycle.goalOutcome,
+              }
+            : item,
+        ),
+        newHabit,
+      ],
+      growthTotals: { ...current.growthTotals, [newHabit.id]: 0 },
+    }));
+    return duplicate
+      ? { warning: duplicateNameWarning(nameValidation.value) }
+      : {};
+  }
+
   function loadExamples(): void {
-    const exampleHabits = EXAMPLE_HABITS.map(createHabit);
+    const exampleHabits = EXAMPLE_HABITS.map((name) =>
+      createHabit(createEasyInput(name)),
+    );
     setState((current) => {
       const existingNames = new Set(
         current.habits.map((habit) => habit.name.toLowerCase()),
@@ -183,6 +307,8 @@ export function useHabits() {
     renameHabit,
     deleteHabit,
     toggleToday,
+    setGoalOutcome,
+    replantHabit,
     loadExamples,
   };
 }

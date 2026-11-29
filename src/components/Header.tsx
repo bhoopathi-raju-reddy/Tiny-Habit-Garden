@@ -1,5 +1,8 @@
+import type { ReactNode } from "react";
+
 type HeaderProps = {
   today: string;
+  accountControl?: ReactNode;
 };
 
 function formatToday(date: string): string {
@@ -12,7 +15,7 @@ function formatToday(date: string): string {
   }).format(new Date(year, month - 1, day));
 }
 
-export default function Header({ today }: HeaderProps) {
+export default function Header({ today, accountControl }: HeaderProps) {
   return (
     <header className="app-header">
       <div className="brand">
@@ -24,9 +27,12 @@ export default function Header({ today }: HeaderProps) {
           <span className="brand-note">Little steps, lovely growth</span>
         </span>
       </div>
-      <div className="header-note">
-        <time dateTime={today}>{formatToday(today)}</time>
-        <p>A little care goes a long way. Grow at your own pace.</p>
+      <div className="header-right">
+        <div className="header-note">
+          <time dateTime={today}>{formatToday(today)}</time>
+          <p>A little care goes a long way. Grow at your own pace.</p>
+        </div>
+        {accountControl}
       </div>
     </header>
   );

@@ -1,9 +1,11 @@
 import {
+  GARDEN_RULES,
   GRACE_DAYS,
   MAX_HABIT_NAME_LENGTH,
   PLANT_STAGE_THRESHOLDS,
-} from "./constants";
-import type { Habit, PlantStage, WeeklySummary } from "./types";
+  WEEKLY_HISTORY_DAYS,
+} from "./constants.js";
+import type { Habit, PlantStage, WeeklySummary } from "./types.js";
 
 export function getTodayString(date = new Date()): string {
   const year = date.getFullYear();
@@ -71,15 +73,21 @@ export function isPlantResting(habit: Habit, today: string): boolean {
   const [todayYear, todayMonth, todayDay] = today.split("-").map(Number);
   const lastDay = Date.UTC(year, month - 1, day);
   const currentDay = Date.UTC(todayYear, todayMonth - 1, todayDay);
-  return (currentDay - lastDay) / 86_400_000 >= 2;
+  return (
+    (currentDay - lastDay) / GARDEN_RULES.calendar.millisecondsPerDay >=
+    GRACE_DAYS + 1
+  );
 }
 
 export function getWeeklySummary(
   habits: Habit[],
   today: string,
 ): WeeklySummary {
-  const days = Array.from({ length: 7 }, (_, index) => {
-    const date = shiftLocalDate(today, index - 6);
+  const days = Array.from({ length: WEEKLY_HISTORY_DAYS }, (_, index) => {
+    const date = shiftLocalDate(
+      today,
+      index - (WEEKLY_HISTORY_DAYS - 1),
+    );
     const completionCount = habits.filter((habit) =>
       isCompletedOn(habit, date),
     ).length;

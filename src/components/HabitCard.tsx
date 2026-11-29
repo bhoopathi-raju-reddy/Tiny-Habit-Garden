@@ -6,23 +6,47 @@ import {
   type KeyboardEvent,
 } from "react";
 import {
-  getPlantStage,
+  GARDEN_RULES,
+  PLANT_SPECIES,
+} from "../logic/constants";
+import {
+  evaluateHabitStatus,
+  getGrowthStage,
+  getNextMilestone,
+  getProgress,
+} from "../logic/gardenLogic";
+import {
   getWeeklySummary,
   isCompletedOn,
   isPlantResting,
 } from "../logic/habits";
-import type { Habit, PlantStage } from "../logic/types";
+import type {
+  GardenHabit,
+  GardenHabitInput,
+  GoalOutcome,
+  GrowthStage,
+} from "../logic/types";
 import type { HabitActionResult } from "../hooks/useHabits";
+import HabitForm from "./HabitForm";
 import Plant from "./Plant";
 
 type HabitCardProps = {
-  habit: Habit;
+  habit: GardenHabit;
   growthTotal: number;
   today: string;
   streak: number;
-  onToggleToday: () => void;
-  onRename: (name: string) => HabitActionResult;
-  onDelete: () => void;
+  onToggleToday: () => void | Promise<void>;
+  onRename: (
+    name: string,
+  ) => HabitActionResult | Promise<HabitActionResult>;
+  onDelete: () => void | Promise<void>;
+  onSetGoalOutcome: (
+    outcome: Exclude<GoalOutcome, "pending">,
+    note: string,
+  ) => HabitActionResult | Promise<HabitActionResult>;
+  onReplant: (
+    input: GardenHabitInput,
+  ) => HabitActionResult | Promise<HabitActionResult>;
 };
 
 function formatWeekday(date: string): string {
@@ -32,11 +56,19 @@ function formatWeekday(date: string): string {
   );
 }
 
-const STAGE_ORDER: Record<PlantStage, number> = {
+const STAGE_ORDER: Record<GrowthStage, number> = {
   Seed: 0,
   Sprout: 1,
   Leafy: 2,
-  Bloom: 3,
+  "Leafy plant": 2,
+  "Young plant": 2,
+  Sapling: 2,
+  Shrub: 3,
+  "Small tree": 3,
+  "Young tree": 3,
+  Bloom: 4,
+  "Growing tree": 4,
+  "Big tree": 4,
 };
 
 export default function HabitCard({
@@ -47,6 +79,8 @@ export default function HabitCard({
   onToggleToday,
   onRename,
   onDelete,
+  onSetGoalOutcome,
+  onReplant,
 }: HabitCardProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(habit.name);
@@ -54,11 +88,30 @@ export default function HabitCard({
   const [editNotice, setEditNotice] = useState("");
   const [celebrating, setCelebrating] = useState(false);
   const [growing, setGrowing] = useState(false);
+  const [reflectionNote, setReflectionNote] = useState(
+    habit.goalOutcomeNote ?? "",
+  );
+  const [reflectionError, setReflectionError] = useState("");
+  const [reflectionBusy, setReflectionBusy] = useState(false);
+  const [replanting, setReplanting] = useState(false);
   const celebrationTimer = useRef<number | null>(null);
   const growthTimer = useRef<number | null>(null);
   const completedToday = isCompletedOn(habit, today);
-  const stage = getPlantStage(
-    Math.max(habit.completions.length, growthTotal),
+  const lifecycle = evaluateHabitStatus(habit, today);
+  const health = lifecycle.health;
+  const progress = getProgress(habit, today);
+  const growthStage = getGrowthStage(habit, today);
+  const plantSpecies = PLANT_SPECIES.find(
+    (species) => species.id === habit.plantSpecies,
+  );
+  const canCheckIn =
+    lifecycle.status === "active" && !lifecycle.needsReflection;
+  const stage = getGrowthStage(
+    {
+      ...habit,
+      growthTotal: Math.max(habit.growthTotal, growthTotal),
+    },
+    today,
   );
   const previousStage = useRef(stage);
   const week = getWeeklySummary([habit], today).days;
@@ -103,9 +156,9 @@ export default function HabitCard({
     [],
   );
 
-  function handleToggleToday() {
+  async function handleToggleToday() {
     const completing = !completedToday;
-    onToggleToday();
+    await onToggleToday();
 
     if (!completing) return;
 
@@ -120,9 +173,9 @@ export default function HabitCard({
     );
   }
 
-  function handleSave(event: FormEvent<HTMLFormElement>) {
+  async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = onRename(draft);
+    const result = await onRename(draft);
 
     if (result.error) {
       setEditError(result.error);
@@ -143,11 +196,42 @@ export default function HabitCard({
     }
   }
 
+  async function saveGoalOutcome(
+    outcome: Exclude<GoalOutcome, "pending">,
+  ): Promise<void> {
+    setReflectionBusy(true);
+    setReflectionError("");
+    const result = await onSetGoalOutcome(outcome, reflectionNote);
+    if (result.error) setReflectionError(result.error);
+    setReflectionBusy(false);
+  }
+
+  async function handleReplant(
+    input: GardenHabitInput,
+  ): Promise<HabitActionResult> {
+    const result = await onReplant(input);
+    if (!result.error) {
+      setReplanting(false);
+      setEditNotice(
+        result.warning ?? "A fresh little plant has joined your garden.",
+      );
+    }
+    return result;
+  }
+
   return (
-    <article className={`habit-card${celebrating ? " is-celebrating" : ""}`}>
+    <article
+      className={`habit-card${celebrating ? " is-celebrating" : ""}`}
+      data-health={health}
+    >
       <div className="habit-card-top">
         <div className={`habit-plant-wrap${growing ? " is-growing" : ""}`}>
-          <Plant stage={stage} resting={resting} />
+          <Plant
+            stage={stage}
+            species={habit.plantSpecies}
+            health={health}
+            resting={resting}
+          />
         </div>
         <div className="habit-heading">
           {editing ? (
@@ -197,7 +281,7 @@ export default function HabitCard({
           ) : (
             <>
               <h3>{habit.name}</h3>
-              <span className="stage-label">{stage} stage</span>
+              <span className="stage-label">{growthStage}</span>
             </>
           )}
         </div>
@@ -219,11 +303,23 @@ export default function HabitCard({
               className="icon-button icon-button-remove"
               type="button"
               aria-label={`Remove ${habit.name}`}
-              onClick={onDelete}
+              onClick={() => void onDelete()}
             >
               Remove
             </button>
           </div>
+        )}
+      </div>
+
+      <div className="habit-tags" aria-label="Habit details">
+        <span className={`habit-tag difficulty-${habit.difficulty}`}>
+          {habit.difficulty} · {habit.durationType === "ongoing" ? "ongoing" : "goal"}
+        </span>
+        {plantSpecies && <span className="habit-tag">{plantSpecies.name}</span>}
+        {lifecycle.status !== "active" && (
+          <span className="habit-tag habit-status-tag">
+            {lifecycle.status === "withered" ? "Resting" : "Complete"}
+          </span>
         )}
       </div>
 
@@ -233,13 +329,47 @@ export default function HabitCard({
         <input
           type="checkbox"
           checked={completedToday}
-          onChange={handleToggleToday}
+          disabled={!canCheckIn}
+          onChange={() => void handleToggleToday()}
         />
         <span className="checkbox-mark" aria-hidden="true">
           {completedToday ? "✓" : ""}
         </span>
-        <span>{completedToday ? "Done today — undo" : "Done today"}</span>
+        <span>
+          {completedToday
+            ? "Done today — undo"
+            : canCheckIn
+              ? "Done today"
+              : "Check-in resting"}
+        </span>
       </label>
+
+      {habit.goalText && (
+        <p className="habit-goal-text">
+          <strong>Your goal:</strong> {habit.goalText}
+        </p>
+      )}
+
+      {progress.totalDays !== null && (
+        <div className="habit-goal-progress">
+          <div className="habit-goal-progress-copy">
+            <span>
+              {progress.completedDays} of {progress.totalDays} days
+            </span>
+            <span>{Math.round(progress.progressPercent ?? 0)}%</span>
+          </div>
+          <progress
+            value={progress.progressPercent ?? 0}
+            max={GARDEN_RULES.calendar.percentageScale}
+            aria-label={`${habit.name} goal progress`}
+          />
+          {lifecycle.status === "active" && (
+            <span className="form-help">
+              {progress.daysLeft} {progress.daysLeft === 1 ? "day" : "days"} left
+            </span>
+          )}
+        </div>
+      )}
 
       <div className="habit-streak" aria-live="polite">
         {streak > 0 ? (
@@ -250,6 +380,97 @@ export default function HabitCard({
           <span className="streak-resting">Ready when you are — no hurry.</span>
         )}
       </div>
+      <p className="habit-milestone" aria-live="polite">
+        {getNextMilestone(habit, today)}
+      </p>
+
+      {lifecycle.needsReflection && (
+        <section className="goal-reflection" aria-labelledby={`reflection-${habit.id}`}>
+          <h4 id={`reflection-${habit.id}`}>A moment to reflect</h4>
+          <p>
+            Your goal window has passed. How did it go? Every step can teach you
+            something useful.
+          </p>
+          <label htmlFor={`reflection-note-${habit.id}`}>
+            Optional note
+            <textarea
+              id={`reflection-note-${habit.id}`}
+              value={reflectionNote}
+              maxLength={GARDEN_RULES.text.maximumJournalNoteLength}
+              onChange={(event) => {
+                setReflectionNote(event.target.value);
+                setReflectionError("");
+              }}
+            />
+          </label>
+          <span className="form-help">
+            {reflectionNote.length}/{GARDEN_RULES.text.maximumJournalNoteLength}
+          </span>
+          <div className="reflection-actions">
+            <button
+              className="button button-primary"
+              type="button"
+              disabled={reflectionBusy}
+              onClick={() => void saveGoalOutcome("reached")}
+            >
+              I reached my goal
+            </button>
+            <button
+              className="button button-soft"
+              type="button"
+              disabled={reflectionBusy}
+              onClick={() => void saveGoalOutcome("not_reached")}
+            >
+              I’m still working toward it
+            </button>
+          </div>
+          {reflectionError && (
+            <p className="form-message form-message-error" role="alert">
+              {reflectionError}
+            </p>
+          )}
+        </section>
+      )}
+
+      {lifecycle.status === "withered" && (
+        <div className="replant-prompt">
+          <p>
+            This plant’s growing season has ended. Its story stays here, and a
+            fresh start is always possible.
+          </p>
+          {!replanting && (
+            <button
+              className="button button-soft"
+              type="button"
+              onClick={() => setReplanting(true)}
+            >
+              Replant this habit
+            </button>
+          )}
+          {replanting && (
+            <HabitForm
+              idPrefix={`replant-${habit.id}`}
+              initialName={habit.name}
+              submitLabel="Plant again"
+              onCancel={() => setReplanting(false)}
+              onAdd={handleReplant}
+            />
+          )}
+        </div>
+      )}
+
+      {lifecycle.status === "completed" && (
+        <p className="completed-note">
+          {habit.goalOutcome === "reached"
+            ? "Your goal is complete. Take a moment to enjoy how far you’ve grown."
+            : "This growing season is complete. Your plant’s progress is here to celebrate."}
+        </p>
+      )}
+      {habit.goalOutcomeNote && (
+        <p className="habit-reflection-note">
+          <strong>Your reflection:</strong> {habit.goalOutcomeNote}
+        </p>
+      )}
 
       <div className="history-heading">
         <span>Last 7 days</span>
