@@ -7,6 +7,7 @@ import {
 } from "../content/ruleCopy";
 import { GARDEN_RULES } from "../logic/constants";
 import SiteFooter from "../components/SiteFooter";
+import { IS_STATIC_MODE } from "../utils/buildMode";
 
 function getSectionDetails(id: string): string[] {
   const rules = getPageRuleNumbers();
@@ -43,7 +44,9 @@ function getSectionDetails(id: string): string[] {
       return [copy.savingsPetals, copy.savingsRecovery];
     case "guest-account":
       return [
-        "Guest gardens are stored on this device. Optional accounts can sync after email verification.",
+        IS_STATIC_MODE
+          ? "Accounts are coming soon. Guest gardens stay on this device."
+          : "Guest gardens are stored on this device. Optional accounts can sync after email verification.",
       ];
     default:
       return [];
@@ -75,7 +78,14 @@ export default function HowItWorksPage() {
 
         <nav className="guide-index" aria-label="Guide sections">
           {SITE_CONTENT.howItWorks.sections.map((section) => (
-            <a key={section.id} href={`#${section.id}`}>
+            <a
+              key={section.id}
+              href={`#${section.id}`}
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(section.id)?.scrollIntoView();
+              }}
+            >
               {section.title}
             </a>
           ))}
@@ -96,7 +106,11 @@ export default function HowItWorksPage() {
                 </span>
                 <div>
                   <h2 id={`${section.id}-title`}>{section.title}</h2>
-                  <p>{section.body}</p>
+                  <p>
+                    {IS_STATIC_MODE && section.id === "guest-account"
+                      ? "Guest data stays on this device. Accounts are coming soon."
+                      : section.body}
+                  </p>
                   {details.length > 0 && (
                     <ul>
                       {details.map((detail) => (

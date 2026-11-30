@@ -42,6 +42,19 @@ summaries are derived by [`src/content/ruleCopy.ts`](./src/content/ruleCopy.ts)
 from [`src/logic/constants.ts`](./src/logic/constants.ts), so changing a rule
 also updates its explanatory copy.
 
+## GitHub Pages
+
+The Pages workflow builds only the static guest app. It sets
+`VITE_STATIC_MODE=true` and `VITE_BASE` to the repository subpath, then
+publishes the Vite `dist/` artifact. Static mode makes no API requests, keeps
+guest data in this browser, and redirects account pages to Home with an
+"Accounts are coming soon" message. Hash routes such as `/#/garden` support
+deep links and refreshes on GitHub Pages.
+
+Leave these build variables unset for local development and the Express
+production build: `VITE_BASE` defaults to `/`, and accounts remain enabled.
+The Pages workflow does not deploy or include the Express/SQLite backend.
+
 ## Desktop dashboard and habit form
 
 At 1100px wide and 520px tall or larger, the garden uses a fixed-height

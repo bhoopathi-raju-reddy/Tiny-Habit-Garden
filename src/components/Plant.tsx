@@ -21,7 +21,9 @@ let plantManifestRequest: Promise<PlantManifest | null> | null = null;
 
 function loadPlantManifest(): Promise<PlantManifest | null> {
   if (!plantManifestRequest) {
-    plantManifestRequest = fetch("/plants/manifest.json")
+    plantManifestRequest = fetch(
+      `${import.meta.env.BASE_URL}plants/manifest.json`,
+    )
       .then(async (response) => {
         if (!response.ok) return null;
         const value: unknown = await response.json();
@@ -114,14 +116,17 @@ export default function Plant({
               ? "big-tree"
               : stage.toLowerCase();
   const spritePath = manifest?.[plant.id]?.[stageFileName] ?? null;
+  const spriteUrl = spritePath
+    ? `${import.meta.env.BASE_URL}${spritePath.replace(/^\/+/, "")}`
+    : null;
 
-  if (spritePath) {
+  if (spriteUrl) {
     return (
       <img
         className={`plant-art plant-pixel-sprite plant-health-${health}${
           isResting ? " is-resting" : ""
         }`}
-        src={spritePath}
+        src={spriteUrl}
         alt={label}
         width="64"
         height="64"

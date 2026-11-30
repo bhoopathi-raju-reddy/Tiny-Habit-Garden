@@ -50,7 +50,14 @@ export default function SiteNavigation({ accountControl }: NavigationProps) {
       {pathname === "/" && (
         <nav className="home-section-links" aria-label="Home sections">
           {SITE_CONTENT.home.anchors.map(({ href, label }) => (
-            <a key={href} href={href}>
+            <a
+              key={href}
+              href={href}
+              onClick={(event) => {
+                event.preventDefault();
+                document.getElementById(href.slice(1))?.scrollIntoView();
+              }}
+            >
               {label}
             </a>
           ))}

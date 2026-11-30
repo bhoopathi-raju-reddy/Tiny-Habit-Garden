@@ -77,6 +77,35 @@ button:disabled {
   min-height: 100vh;
 }
 
+.accounts-coming-soon {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 13px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  background: var(--color-green-pale);
+  color: var(--color-green-dark);
+  font-size: 0.82rem;
+  font-weight: 750;
+}
+
+.app-error-fallback {
+  display: grid;
+  min-height: 100vh;
+  align-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 2rem;
+  text-align: center;
+}
+
+.app-error-fallback p {
+  max-width: 32rem;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 750;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

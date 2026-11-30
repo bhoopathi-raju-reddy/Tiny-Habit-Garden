@@ -93,7 +93,7 @@ for (const [species, stages] of Object.entries(stagesBySpecies)) {
 
     const target = join(speciesDirectory, `${stage}.png`);
     cpSync(sprite, target);
-    speciesManifest[stage] = `/plants/${species}/${stage}.png`;
+    speciesManifest[stage] = `plants/${species}/${stage}.png`;
   }
 
   if (Object.values(speciesManifest).every((value) => value === null)) {

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BrowserRouter,
+  HashRouter,
+  Navigate,
   useLocation,
   useNavigate,
   useRoutes,
@@ -35,6 +37,7 @@ import AboutPage from "./pages/AboutPage";
 import HowItWorksPage from "./pages/HowItWorksPage";
 import HomePage from "./pages/HomePage";
 import PlantsPage from "./pages/PlantsPage";
+import { IS_STATIC_MODE } from "./utils/buildMode";
 
 type AppPage = "garden" | AccountPage;
 type ExpandedPane = "garden" | "tasks";
@@ -68,7 +71,7 @@ function RoutedApp() {
   const [addHabitOpen, setAddHabitOpen] = useState(false);
   const [expandedPane, setExpandedPane] = useState<ExpandedPane | null>(null);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
+  const [authLoading, setAuthLoading] = useState(!IS_STATIC_MODE);
   const [authIssue, setAuthIssue] = useState("");
   const [importError, setImportError] = useState("");
   const [isImporting, setIsImporting] = useState(false);
@@ -140,6 +143,8 @@ function RoutedApp() {
   }, [isDashboardPage]);
 
   useEffect(() => {
+    if (IS_STATIC_MODE) return;
+
     let active = true;
     accountApi
       .getMe()
@@ -319,7 +324,11 @@ function RoutedApp() {
   }
 
   const token = new URLSearchParams(location.search).get("token") ?? "";
-  const accountControl = accountUser ? (
+  const accountControl = IS_STATIC_MODE ? (
+    <span className="accounts-coming-soon" role="note">
+      Accounts are coming soon
+    </span>
+  ) : accountUser ? (
     <details className="account-menu">
       <summary aria-label={`Account menu for ${accountUser.email}`}>
         Account
@@ -375,6 +384,12 @@ function RoutedApp() {
     );
   }
 
+  function renderAccountRoute(accountPage: AccountPage) {
+    return IS_STATIC_MODE
+      ? <Navigate to="/" replace />
+      : renderAccountPage(accountPage);
+  }
+
   const route = useRoutes([
     {
       path: "/",
@@ -413,13 +428,13 @@ function RoutedApp() {
     { path: "/plants", element: <PlantsPage /> },
     { path: "/how-it-works", element: <HowItWorksPage /> },
     { path: "/about", element: <AboutPage /> },
-    { path: "/login", element: renderAccountPage("login") },
-    { path: "/signup", element: renderAccountPage("signup") },
-    { path: "/forgot", element: renderAccountPage("forgot") },
-    { path: "/forgot-password", element: renderAccountPage("forgot") },
-    { path: "/verify", element: renderAccountPage("verify") },
-    { path: "/reset", element: renderAccountPage("reset") },
-    { path: "/reset-password", element: renderAccountPage("reset") },
+    { path: "/login", element: renderAccountRoute("login") },
+    { path: "/signup", element: renderAccountRoute("signup") },
+    { path: "/forgot", element: renderAccountRoute("forgot") },
+    { path: "/forgot-password", element: renderAccountRoute("forgot") },
+    { path: "/verify", element: renderAccountRoute("verify") },
+    { path: "/reset", element: renderAccountRoute("reset") },
+    { path: "/reset-password", element: renderAccountRoute("reset") },
     { path: "*", element: <NotFoundPage /> },
   ]);
 
@@ -430,7 +445,14 @@ function RoutedApp() {
       data-time-of-day={timeOfDay}
     >
       <RouteEffects />
-      <a className="skip-link" href="#page-content">
+      <a
+        className="skip-link"
+        href="#page-content"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("page-content")?.focus();
+        }}
+      >
         Skip to content
       </a>
       {isDashboardPage ? (
@@ -686,9 +708,11 @@ function RoutedApp() {
 }
 
 export default function App() {
+  const Router = IS_STATIC_MODE ? HashRouter : BrowserRouter;
+
   return (
-    <BrowserRouter>
+    <Router>
       <RoutedApp />
-    </BrowserRouter>
+    </Router>
   );
 }

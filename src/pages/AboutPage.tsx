@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { SITE_CONTENT } from "../content/siteContent";
 import SiteFooter from "../components/SiteFooter";
+import { IS_STATIC_MODE } from "../utils/buildMode";
 
 export default function AboutPage() {
   return (
@@ -18,9 +19,15 @@ export default function AboutPage() {
             <span className="about-story-icon" aria-hidden="true">
               🌱
             </span>
-            {SITE_CONTENT.about.paragraphs.map((paragraph) => (
-              <p key={paragraph}>{paragraph}</p>
-            ))}
+            {SITE_CONTENT.about.paragraphs.map((paragraph, index) => {
+              const text =
+                IS_STATIC_MODE && index === 1
+                  ? "Your guest garden stays on this device. Accounts are coming soon."
+                  : IS_STATIC_MODE && index === 2
+                    ? "This static build keeps your garden on this device."
+                    : paragraph;
+              return <p key={text}>{text}</p>;
+            })}
             <Link className="button button-primary" to="/app">
               Try the guest garden
             </Link>
@@ -53,8 +60,9 @@ export default function AboutPage() {
             <span aria-hidden="true">🔒</span>
             <h2>Your garden, your choice</h2>
             <p>
-              Guest gardens stay on this device. Accounts are optional, and the
-              savings rose never connects to a bank.
+              {IS_STATIC_MODE
+                ? "Guest gardens stay on this device. Accounts are coming soon, and the savings rose never connects to a bank."
+                : "Guest gardens stay on this device. Accounts are optional, and the savings rose never connects to a bank."}
             </p>
           </article>
           <article>

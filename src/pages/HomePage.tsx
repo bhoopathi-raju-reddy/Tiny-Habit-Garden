@@ -16,6 +16,7 @@ import {
 import { GARDEN_RULES, PLANT_SPECIES } from "../logic/constants";
 import { getWeeklySummary } from "../logic/habits";
 import type { GardenHabit } from "../logic/types";
+import { IS_STATIC_MODE } from "../utils/buildMode";
 
 type HomePageProps = {
   habits: GardenHabit[];
@@ -198,9 +199,15 @@ export default function HomePage({ habits, today }: HomePageProps) {
               <Link className="button button-primary" to="/app">
                 Start as a guest
               </Link>
-              <Link className="button button-soft" to="/signup">
-                Sign in / Create account
-              </Link>
+              {IS_STATIC_MODE ? (
+                <p className="accounts-coming-soon" role="note">
+                  Accounts are coming soon.
+                </p>
+              ) : (
+                <Link className="button button-soft" to="/signup">
+                  Sign in / Create account
+                </Link>
+              )}
               <Link className="button button-quiet" to="/how-it-works">
                 How it works
               </Link>
@@ -507,15 +514,27 @@ export default function HomePage({ habits, today }: HomePageProps) {
           </header>
           <RevealOnScroll>
             <div className="insights-card-grid">
-              {SITE_CONTENT.home.insights.cards.map((card) => (
-                <article className="insights-card" key={card.title}>
-                  {"status" in card && (
-                    <span className="coming-soon">{card.status}</span>
-                  )}
-                  <h3>{card.title}</h3>
-                  <p>{card.description}</p>
-                </article>
-              ))}
+              {SITE_CONTENT.home.insights.cards.map((card) => {
+                const isAccountCard = card.title === "Guest or account?";
+                const title =
+                  IS_STATIC_MODE && isAccountCard
+                    ? "Accounts are coming soon"
+                    : card.title;
+                const description =
+                  IS_STATIC_MODE && isAccountCard
+                    ? "Your guest garden stays on this device."
+                    : card.description;
+
+                return (
+                  <article className="insights-card" key={title}>
+                    {"status" in card && (
+                      <span className="coming-soon">{card.status}</span>
+                    )}
+                    <h3>{title}</h3>
+                    <p>{description}</p>
+                  </article>
+                );
+              })}
             </div>
           </RevealOnScroll>
           <MoreInfo to="/about" />
@@ -532,9 +551,12 @@ export default function HomePage({ habits, today }: HomePageProps) {
                 <details className="faq-item" key={item.question}>
                   <summary>{item.question}</summary>
                   <p>
-                    {index === 0
-                      ? `${item.answer} ${ruleCopy.streakGrace}`
-                      : item.answer}
+                    {IS_STATIC_MODE &&
+                    item.question === "Is my data private?"
+                      ? "Your guest garden stays in this browser on this device."
+                      : index === 0
+                        ? `${item.answer} ${ruleCopy.streakGrace}`
+                        : item.answer}
                   </p>
                 </details>
               ))}
