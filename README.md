@@ -146,8 +146,10 @@ npm run test:ui
 ```
 
 The Playwright check covers the empty list and garden states, filter clearing,
-the guest example flow, navigation focus, and the header at several widths. It
-saves review images under `review-screenshots/`.
+the guest example flow, garden scenes with 0, 7, and 60 plants, expanded scenes
+at two viewport sizes, all local plant photos, preview content and keyboard
+navigation, page-title focus, and the header at several widths. It saves review
+images under `review-screenshots/`.
 
 The test suite includes migration and data-preservation coverage, token
 verification and reset flows, session expiry and revocation, rate limits,
@@ -167,6 +169,33 @@ self-reported in rupees, and no financial account data is collected. Petals
 are replayed from start date and completion dates: misses remove one petal,
 and two consecutive completions after a miss begin restoring one petal per
 additional consecutive done day, capped at 60.
+
+## Garden scene layout
+
+The dashboard pane, expanded garden dialog, and `/garden` page share the same
+scene component and coordinate system. The horizon is 38% down the measured
+scene; the sky, ground band, plant bases, and deterministic ground scenery all
+use that boundary. `src/utils/gardenSceneLayout.ts` calculates each plant's
+scene-relative position and scale from the container dimensions, so resizing
+the scene does not change the composition rules.
+
+## Plant facts and photos
+
+The species list and visual palettes live in `src/logic/constants.ts`. To add a
+species, add its typed ID, name, difficulty, art type, and colors there; then
+add sourced botany facts in `src/content/plantFacts.ts`, including the common
+and scientific names, family/type, origin, description, facts, care, maturity,
+and habit-level explanation. Keep descriptions original and avoid medical
+claims.
+
+Photo and credit metadata live together in `src/content/plantPhotos.ts`. Use a
+Wikimedia Commons image that permits redistribution, record its title, author,
+license and license URL, source page, and useful alt text, then add the
+attribution to `CREDITS.md`. Run `npm run plants:photos` to download and convert
+the listed source images to local WebP files in `public/plants/photos/`. The
+script enforces the per-image and total size limits. The preview uses the
+configured base path, loads photos lazily, and falls back to original pixel art
+when a photo is unavailable.
 
 ## Adding plant sprites later
 
