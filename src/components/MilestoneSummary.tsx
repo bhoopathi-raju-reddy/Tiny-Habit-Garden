@@ -1,22 +1,62 @@
 import {
+  getCompletionsUntilNextMilestone,
   evaluateHabitStatus,
   getGrowthStage,
-  getNextMilestone,
+  getProgress,
 } from "../logic/gardenLogic";
+import { GARDEN_RULES } from "../logic/constants";
 import type { GardenHabit } from "../logic/types";
 
 type MilestoneSummaryProps = {
   habits: GardenHabit[];
   growthTotals: Record<string, number>;
   today: string;
+  onSeeAll: (trigger: HTMLButtonElement) => void;
 };
 
 export default function MilestoneSummary({
   habits,
   growthTotals,
   today,
+  onSeeAll,
 }: MilestoneSummaryProps) {
+  function getNextStageLabel(habit: GardenHabit, distance: number): string {
+    if (habit.kind === "savings") {
+      return distance === 1
+        ? "Petal back: 1 day"
+        : `Petal back: ${distance} days`;
+    }
+    const stage = getGrowthStage(habit, today);
+    if (habit.durationType === "ongoing") {
+      const stages =
+        habit.difficulty === "hard"
+          ? []
+          : GARDEN_RULES.growth.ongoingCompletionStages[habit.difficulty];
+      const next = stages.find(
+        (entry) => entry.completions > Math.max(habit.growthTotal, growthTotals[habit.id] ?? 0),
+      );
+      return next
+        ? `${stage} → ${next.stage}: ${distance} ${
+            distance === 1 ? "check-in" : "check-ins"
+          }`
+        : `${stage}: milestone reached`;
+    }
+    const progress = getProgress(habit, today).progressPercent ?? 0;
+    const next = GARDEN_RULES.growth.timedProgressStages[
+      habit.difficulty
+    ].find((entry) =>
+      entry.exclusive
+        ? progress <= entry.thresholdPercent
+        : progress < entry.thresholdPercent,
+    );
+    return next
+      ? `${stage} → ${next.stage}: ${distance} ${
+          distance === 1 ? "check-in" : "check-ins"
+        }`
+      : `${stage}: milestone reached`;
+  }
   const majorMilestoneCount = habits.filter((habit) => {
+    if (habit.kind === "savings") return false;
     const stage = getGrowthStage(
       {
         ...habit,
@@ -29,21 +69,43 @@ export default function MilestoneSummary({
     );
     return stage === "Bloom" || stage === "Big tree";
   }).length;
-  const nextHabit = habits.find(
-    (habit) => evaluateHabitStatus(habit, today).status === "active",
+  const upcomingMilestones = habits
+    .map((habit) => ({
+      habit: {
+        ...habit,
+        growthTotal: Math.max(
+          habit.growthTotal,
+          growthTotals[habit.id] ?? 0,
+        ),
+      },
+    }))
+    .map(({ habit }) => ({
+      habit,
+      distance: getCompletionsUntilNextMilestone(habit, today),
+    }))
+    .filter(
+      (
+        item,
+      ): item is {
+        habit: GardenHabit;
+        distance: number | null;
+      } => item.distance !== null || item.habit.kind === "savings",
+    )
+    .sort(
+      (left, right) =>
+        (left.distance ?? Number.MAX_SAFE_INTEGER) -
+          (right.distance ?? Number.MAX_SAFE_INTEGER) ||
+        left.habit.name.localeCompare(right.habit.name),
+    )
+    .slice(0, 3);
+  const hasActiveHabits = habits.some(
+    (habit) =>
+      habit.kind === "habit" &&
+      evaluateHabitStatus(habit, today).status === "active",
   );
-  const nextMilestone = nextHabit
-    ? getNextMilestone(
-        {
-          ...nextHabit,
-          growthTotal: Math.max(
-            nextHabit.growthTotal,
-            growthTotals[nextHabit.id] ?? 0,
-          ),
-        },
-        today,
-      )
-    : null;
+  const hasGrowingHabits = habits.some(
+    (habit) => habit.kind === "habit",
+  );
 
   return (
     <section
@@ -60,13 +122,15 @@ export default function MilestoneSummary({
         <article className="milestone-card">
           <span className="milestone-count">{majorMilestoneCount}</span>
           <div>
-            <h3>Major growth stages</h3>
+            <h3>Plants fully grown</h3>
             <p aria-live="polite">
               {majorMilestoneCount === 0
-                ? "Your next big stage will arrive one little check-in at a time."
-                : `You have ${majorMilestoneCount} ${
+                ? !hasGrowingHabits
+                  ? "Your first plant can start small whenever you’re ready."
+                  : "Every plant is growing at its own pace."
+                : `Your garden has ${majorMilestoneCount} ${
                     majorMilestoneCount === 1 ? "plant" : "plants"
-                  } at a major growth stage. Lovely steady care.`}
+                  } fully grown. Lovely steady care.`}
             </p>
           </div>
         </article>
@@ -76,16 +140,36 @@ export default function MilestoneSummary({
           </span>
           <div>
             <h3>Next small step</h3>
-            <p aria-live="polite">
-              {nextHabit ? (
-                <>
-                  <strong>{nextHabit.name}:</strong>{" "}
-                  {nextMilestone}
-                </>
-              ) : (
-                "Your current growing seasons are complete. A fresh start is here whenever you want it."
-              )}
-            </p>
+            {upcomingMilestones.length > 0 ? (
+              <ul className="milestone-shortlist" aria-live="polite">
+                {upcomingMilestones.map(({ habit, distance }) => (
+                  <li key={habit.id}>
+                    <strong title={habit.name}>{habit.name}</strong>
+                    <span>
+                      {distance === null
+                        ? "Savings rose has a full set of petals."
+                        : getNextStageLabel(habit, distance)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p aria-live="polite">
+                {habits.length === 0
+                  ? "Your first small step will appear here once you plant a habit."
+                  : hasActiveHabits
+                    ? "Your active plants have reached their current growth milestones. Keep tending them at your own pace."
+                    : "Your current growing seasons are complete. A fresh start is here whenever you want it."}
+              </p>
+            )}
+            <button
+              className="milestone-see-all"
+              type="button"
+              aria-label="See all habits in the full list"
+              onClick={(event) => onSeeAll(event.currentTarget)}
+            >
+              See all
+            </button>
           </div>
         </article>
       </div>

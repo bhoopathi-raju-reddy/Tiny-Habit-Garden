@@ -42,7 +42,6 @@ export const securityConfig = {
     importLimit: "512kb",
   },
   habits: {
-    maximumPerUser: 100,
     maximumCompletionsPerHabit: 3700,
     maximumImportedCompletions: 10000,
   },

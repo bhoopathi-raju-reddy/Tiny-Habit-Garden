@@ -12,6 +12,7 @@ export type DurationType = "ongoing" | "time_limited";
 export type HabitStatus = "active" | "completed" | "withered";
 export type GoalOutcome = "pending" | "reached" | "not_reached";
 export type PlantHealth = "healthy" | "thirsty" | "wilting" | "withered";
+export type HabitKind = "habit" | "savings";
 export type PlantSpeciesId = (typeof PLANT_SPECIES)[number]["id"];
 
 export type PlantStage = "Seed" | "Sprout" | "Leafy" | "Bloom";
@@ -27,6 +28,10 @@ export type GrowthStage =
   | "Big tree";
 
 export type GardenHabit = Habit & {
+  kind: HabitKind;
+  dailyAmount: number;
+  slotIndex: number | null;
+  archivedAt: string | null;
   growthTotal: number;
   difficulty: Difficulty;
   durationType: DurationType;
@@ -35,6 +40,7 @@ export type GardenHabit = Habit & {
   plantSpecies: PlantSpeciesId;
   status: HabitStatus;
   goalText: string | null;
+  goalNote: string | null;
   goalOutcome: GoalOutcome | null;
   goalOutcomeNote: string | null;
   completionNotes?: Record<string, string>;
@@ -49,7 +55,11 @@ export type GardenHabitInput = Pick<
   | "endDate"
   | "plantSpecies"
   | "goalText"
->;
+  | "goalNote"
+> & {
+  kind?: HabitKind;
+  dailyAmount?: number;
+};
 
 export type WeeklySummary = {
   days: {

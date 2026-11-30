@@ -1,5 +1,6 @@
 import { GARDEN_RULES } from "../logic/constants";
 import {
+  getFirstAvailableSlot,
   getDefaultSpecies,
   isValidLocalDate,
   validateDifficultyRules,
@@ -125,13 +126,40 @@ function parseStoredHabits(serialized: string): StoredHabits {
     habits.push(normalized);
   }
 
+  const savedHabits = assignMissingSlots(habits);
   return {
-    habits,
+    habits: savedHabits,
     growthTotals: Object.fromEntries(
-      habits.map((habit) => [habit.id, habit.growthTotal]),
+      savedHabits.map((habit) => [habit.id, habit.growthTotal]),
     ),
     issue: null,
   };
+}
+
+function assignMissingSlots(habits: GardenHabit[]): GardenHabit[] {
+  const updated = [...habits];
+  const missingSlots = updated
+    .map((habit, index) => ({ habit, index }))
+    .filter(
+      ({ habit }) => habit.status === "active" && habit.slotIndex === null,
+    )
+    .sort(
+      (left, right) =>
+        left.habit.createdAt.localeCompare(right.habit.createdAt) ||
+        left.habit.id.localeCompare(right.habit.id),
+    );
+
+  for (const { habit, index } of missingSlots) {
+    const slotIndex = getFirstAvailableSlot(
+      updated,
+      habit.kind,
+      habit.difficulty,
+    );
+    if (slotIndex !== null) {
+      updated[index] = { ...habit, slotIndex };
+    }
+  }
+  return updated;
 }
 
 function invalidSavedGarden(): StoredHabits {
@@ -182,13 +210,30 @@ function normalizeHabit(
 
   const difficulty = difficultyValue as Difficulty;
   const status = statusValue as HabitStatus;
+  const kindValue = value.kind ?? "habit";
+  const dailyAmountValue = value.dailyAmount ?? 10;
+  const slotIndexValue = value.slotIndex ?? null;
+  const archivedAtValue = value.archivedAt ?? null;
   if (
+    (kindValue !== "habit" && kindValue !== "savings") ||
+    typeof dailyAmountValue !== "number" ||
+    !Number.isFinite(dailyAmountValue) ||
+    dailyAmountValue <= 0 ||
+    (slotIndexValue !== null &&
+      (typeof slotIndexValue !== "number" ||
+        !Number.isInteger(slotIndexValue) ||
+        slotIndexValue < 0)) ||
+    (archivedAtValue !== null &&
+      (typeof archivedAtValue !== "string" || !isIsoDate(archivedAtValue))) ||
     (value.startDate !== undefined && typeof value.startDate !== "string") ||
     (value.plantSpecies !== undefined &&
       typeof value.plantSpecies !== "string") ||
     (value.goalText !== undefined &&
       value.goalText !== null &&
-      typeof value.goalText !== "string")
+      typeof value.goalText !== "string") ||
+    (value.goalNote !== undefined &&
+      value.goalNote !== null &&
+      typeof value.goalNote !== "string")
   ) {
     return null;
   }
@@ -203,6 +248,14 @@ function normalizeHabit(
       : getDefaultSpecies(difficulty);
   const goalText =
     typeof value.goalText === "string" ? value.goalText.trim() || null : null;
+  const goalNote =
+    typeof value.goalNote === "string" ? value.goalNote.trim() || null : null;
+  if (
+    goalText !== null &&
+    goalText.length > GARDEN_RULES.text.maximumStoredLegacyGoalTextLength
+  ) {
+    return null;
+  }
   const goalOutcome =
     value.goalOutcome ??
     (difficulty === "hard"
@@ -221,13 +274,16 @@ function normalizeHabit(
       typeof value.goalOutcomeNote !== "string") ||
     (typeof goalOutcomeNote === "string" &&
       goalOutcomeNote.trim().length >
-        GARDEN_RULES.text.maximumJournalNoteLength)
+        GARDEN_RULES.text.maximumJournalNoteLength) ||
+    (typeof goalNote === "string" &&
+      goalNote.length > GARDEN_RULES.text.maximumGoalNoteLength)
   ) {
     return null;
   }
   if (
     typeof plantSpecies !== "string" ||
     (goalText !== null && typeof goalText !== "string") ||
+    (goalNote !== null && typeof goalNote !== "string") ||
     (goalOutcome !== null &&
       goalOutcome !== "pending" &&
       goalOutcome !== "reached" &&
@@ -245,9 +301,28 @@ function normalizeHabit(
     endDate,
     plantSpecies,
     goalText,
+    goalNote,
+  };
+  const validationConfiguration = {
+    ...normalizedConfiguration,
+    goalText:
+      goalText !== null &&
+      goalText.length > GARDEN_RULES.text.maximumGoalTextLength
+        ? goalText.slice(0, GARDEN_RULES.text.maximumGoalTextLength)
+        : goalText,
   };
   if (
-    validateDifficultyRules(normalizedConfiguration) ||
+    (kindValue === "savings" &&
+      (difficulty !== "easy" ||
+        durationTypeValue !== "ongoing" ||
+        endDate !== null ||
+        status !== "active" ||
+        archivedAtValue !== null ||
+        dailyAmountValue > GARDEN_RULES.savings.maximumDailyAmount ||
+        !Number.isInteger(dailyAmountValue) ||
+        goalText !== null ||
+        goalNote !== null)) ||
+    validateDifficultyRules(validationConfiguration) ||
     (difficulty === "hard" &&
       ((status === "active" && goalOutcome !== "pending") ||
         (status === "completed" && goalOutcome !== "reached") ||
@@ -299,6 +374,10 @@ function normalizeHabit(
     name,
     createdAt,
     completions: [...(completions as string[])],
+    kind: kindValue,
+    dailyAmount: dailyAmountValue,
+    slotIndex: status === "active" ? slotIndexValue : null,
+    archivedAt: archivedAtValue,
     growthTotal: Math.max(completions.length, storedTotal, habitTotal),
     difficulty,
     durationType: durationTypeValue as DurationType,
@@ -307,6 +386,7 @@ function normalizeHabit(
     plantSpecies: plantSpecies as PlantSpeciesId,
     status,
     goalText,
+    goalNote,
     goalOutcome: goalOutcome as GoalOutcome | null,
     goalOutcomeNote:
       typeof goalOutcomeNote === "string"

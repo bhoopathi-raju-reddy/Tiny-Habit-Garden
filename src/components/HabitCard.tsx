@@ -13,6 +13,7 @@ import {
   evaluateHabitStatus,
   getGrowthStage,
   getNextMilestone,
+  getPlantOrnaments,
   getProgress,
 } from "../logic/gardenLogic";
 import {
@@ -29,6 +30,7 @@ import type {
 import type { HabitActionResult } from "../hooks/useHabits";
 import HabitForm from "./HabitForm";
 import Plant from "./Plant";
+import SavingsRose from "./SavingsRose";
 
 type HabitCardProps = {
   habit: GardenHabit;
@@ -82,6 +84,7 @@ export default function HabitCard({
   onSetGoalOutcome,
   onReplant,
 }: HabitCardProps) {
+  const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(habit.name);
   const [editError, setEditError] = useState("");
@@ -100,7 +103,6 @@ export default function HabitCard({
   const lifecycle = evaluateHabitStatus(habit, today);
   const health = lifecycle.health;
   const progress = getProgress(habit, today);
-  const growthStage = getGrowthStage(habit, today);
   const plantSpecies = PLANT_SPECIES.find(
     (species) => species.id === habit.plantSpecies,
   );
@@ -116,6 +118,13 @@ export default function HabitCard({
   const previousStage = useRef(stage);
   const week = getWeeklySummary([habit], today).days;
   const resting = isPlantResting(habit, today);
+  const ornaments = getPlantOrnaments(
+    habit.id,
+    today,
+    habit.plantSpecies,
+    stage,
+    health,
+  );
 
   useEffect(() => {
     const oldStage = previousStage.current;
@@ -175,7 +184,18 @@ export default function HabitCard({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await onRename(draft);
+    let result: HabitActionResult;
+    try {
+      result = await onRename(draft);
+    } catch (error) {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "That name couldn't be saved. Please try again.",
+      );
+      setEditNotice("");
+      return;
+    }
 
     if (result.error) {
       setEditError(result.error);
@@ -201,9 +221,18 @@ export default function HabitCard({
   ): Promise<void> {
     setReflectionBusy(true);
     setReflectionError("");
-    const result = await onSetGoalOutcome(outcome, reflectionNote);
-    if (result.error) setReflectionError(result.error);
-    setReflectionBusy(false);
+    try {
+      const result = await onSetGoalOutcome(outcome, reflectionNote);
+      if (result.error) setReflectionError(result.error);
+    } catch (error) {
+      setReflectionError(
+        error instanceof Error
+          ? error.message
+          : "Your reflection couldn't be saved. Please try again.",
+      );
+    } finally {
+      setReflectionBusy(false);
+    }
   }
 
   async function handleReplant(
@@ -223,273 +252,345 @@ export default function HabitCard({
     <article
       className={`habit-card${celebrating ? " is-celebrating" : ""}`}
       data-health={health}
+      data-kind={habit.kind}
     >
-      <div className="habit-card-top">
-        <div className={`habit-plant-wrap${growing ? " is-growing" : ""}`}>
-          <Plant
-            stage={stage}
-            species={habit.plantSpecies}
-            health={health}
-            resting={resting}
+      <h3 className="sr-only">{habit.name}</h3>
+      <div className="task-row">
+        <label className={`task-row-check${completedToday ? " is-done" : ""}`}>
+          <input
+            type="checkbox"
+            checked={completedToday}
+            disabled={!canCheckIn}
+            aria-label={
+              completedToday
+                ? `Undo today's check-in for ${habit.name}`
+                : `Mark done today for ${habit.name}`
+            }
+            onChange={() => void handleToggleToday()}
           />
-        </div>
-        <div className="habit-heading">
-          {editing ? (
-            <form className="rename-form" onSubmit={handleSave}>
-              <label className="sr-only" htmlFor={`rename-${habit.id}`}>
-                Rename {habit.name}
-              </label>
-              <input
-                id={`rename-${habit.id}`}
-                autoFocus
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                  setEditError("");
-                }}
-                onKeyDown={handleEditKeyDown}
-                aria-describedby={
-                  editError ? `rename-error-${habit.id}` : undefined
-                }
+          <span
+            className="checkbox-mark"
+            aria-hidden="true"
+            data-tooltip={
+              completedToday
+                ? `Undo today's check-in`
+                : `Mark done today`
+            }
+          >
+            {completedToday ? "✓" : ""}
+          </span>
+          <span className="task-row-check-label">Done today</span>
+        </label>
+        <button
+          className="task-row-expand"
+          type="button"
+          aria-expanded={expanded}
+          aria-controls={`habit-details-${habit.id}`}
+          onClick={() => setExpanded((current) => !current)}
+        >
+          <span className="task-row-name" title={habit.name}>
+            {habit.name}
+          </span>
+          <span className={`task-row-plant${growing ? " is-growing" : ""}`}>
+            {habit.kind === "savings" ? (
+              <SavingsRose habit={habit} today={today} compact />
+            ) : (
+              <Plant
+                stage={stage}
+                species={habit.plantSpecies}
+                health={health}
+                resting={resting}
+                ornaments={ornaments}
               />
-              <div className="rename-actions">
-                <button className="text-button" type="submit">
-                  Save
+            )}
+          </span>
+          <span className="task-row-health-status">
+            {habit.kind !== "savings" && (
+              <span
+                className={`task-row-health health-dot-${health}`}
+                aria-hidden="true"
+              />
+            )}
+            <span className="task-row-health-word">
+              {habit.kind === "savings"
+                ? "Savings"
+                : `${health.charAt(0).toUpperCase()}${health.slice(1)}`}
+            </span>
+          </span>
+          <span
+            className="task-row-streak"
+            title={
+              streak > 0
+                ? `${streak} ${streak === 1 ? "day" : "days"} in a row`
+                : "Ready when you are — no hurry."
+            }
+          >
+            {streak > 0
+              ? `${streak} ${streak === 1 ? "day" : "days"}`
+              : ""}
+          </span>
+          <span className="task-row-chevron" aria-hidden="true">
+            {expanded ? "⌃" : "⌄"}
+          </span>
+        </button>
+      </div>
+
+      {expanded && (
+        <div
+          className="task-row-details"
+          id={`habit-details-${habit.id}`}
+          aria-label={`${habit.name} details`}
+        >
+          <div className="task-row-tags">
+            {habit.kind === "savings" ? (
+              <span className="habit-tag">Savings goal · ongoing</span>
+            ) : (
+              <>
+                <span className={`habit-tag difficulty-${habit.difficulty}`}>
+                  {habit.difficulty} ·{" "}
+                  {habit.durationType === "ongoing"
+                    ? "ongoing"
+                    : "time-limited"}
+                </span>
+                {plantSpecies && (
+                  <span className="habit-tag">{plantSpecies.name}</span>
+                )}
+                <span className="habit-tag">{stage}</span>
+              </>
+            )}
+            {lifecycle.status !== "active" && (
+              <span className="habit-tag habit-status-tag">
+                {lifecycle.status === "withered" ? "Resting" : "Complete"}
+              </span>
+            )}
+          </div>
+          {habit.kind === "savings" && (
+            <SavingsRose habit={habit} today={today} />
+          )}
+          {editNotice && (
+            <p className="task-row-feedback" role="status">
+              {editNotice}
+            </p>
+          )}
+
+          {progress.totalDays !== null && (
+            <div className="task-progress-line">
+              <span>
+                {progress.completedDays} of {progress.totalDays} days
+              </span>
+              <progress
+                value={progress.progressPercent ?? 0}
+                max={GARDEN_RULES.calendar.percentageScale}
+                aria-label={`${habit.name} goal progress`}
+              />
+              <span>
+                {Math.round(progress.progressPercent ?? 0)}%
+                {lifecycle.status === "active" && progress.daysLeft !== null
+                  ? ` · ${progress.daysLeft} left`
+                  : ""}
+              </span>
+            </div>
+          )}
+
+          {habit.goalText && (
+            <p className="habit-goal-text">
+              <strong>Your goal:</strong> {habit.goalText}
+            </p>
+          )}
+          {habit.goalNote && (
+            <p className="habit-goal-note">
+              <strong>Goal note:</strong> {habit.goalNote}
+            </p>
+          )}
+
+          <p className="habit-milestone">{getNextMilestone(habit, today)}</p>
+
+          {lifecycle.needsReflection && (
+            <section
+              className="goal-reflection"
+              aria-labelledby={`reflection-${habit.id}`}
+            >
+              <h4 id={`reflection-${habit.id}`}>A moment to reflect</h4>
+              <p>
+                Your goal window has passed. How did it go? Every step can teach
+                you something useful.
+              </p>
+              <label htmlFor={`reflection-note-${habit.id}`}>
+                Optional note
+                <textarea
+                  id={`reflection-note-${habit.id}`}
+                  value={reflectionNote}
+                  maxLength={GARDEN_RULES.text.maximumJournalNoteLength}
+                  onChange={(event) => {
+                    setReflectionNote(event.target.value);
+                    setReflectionError("");
+                  }}
+                />
+              </label>
+              <span className="form-help">
+                {reflectionNote.length}/
+                {GARDEN_RULES.text.maximumJournalNoteLength}
+              </span>
+              <div className="reflection-actions">
+                <button
+                  className="button button-primary"
+                  type="button"
+                  disabled={reflectionBusy}
+                  onClick={() => void saveGoalOutcome("reached")}
+                >
+                  I reached my goal
                 </button>
                 <button
-                  className="text-button"
+                  className="button button-soft"
                   type="button"
-                  onClick={() => {
-                    setDraft(habit.name);
-                    setEditError("");
-                    setEditing(false);
-                  }}
+                  disabled={reflectionBusy}
+                  onClick={() => void saveGoalOutcome("not_reached")}
                 >
-                  Cancel
+                  I’m still working toward it
                 </button>
               </div>
-              {editError && (
-                <span
-                  className="form-message form-message-error"
-                  id={`rename-error-${habit.id}`}
-                  role="alert"
-                >
-                  {editError}
-                </span>
+              {reflectionError && (
+                <p className="form-message form-message-error" role="alert">
+                  {reflectionError}
+                </p>
               )}
-            </form>
-          ) : (
-            <>
-              <h3>{habit.name}</h3>
-              <span className="stage-label">{growthStage}</span>
-            </>
+            </section>
           )}
-        </div>
-        {!editing && (
-          <div className="habit-actions">
+
+          {lifecycle.status === "withered" && (
+            <div className="replant-prompt">
+              <p>
+                This plant’s growing season has ended. Its story stays here, and
+                a fresh start is always possible.
+              </p>
+              {!replanting && (
+                <button
+                  className="button button-soft"
+                  type="button"
+                  onClick={() => setReplanting(true)}
+                >
+                  Replant this habit
+                </button>
+              )}
+              {replanting && (
+                <HabitForm
+                  idPrefix={`replant-${habit.id}`}
+                  initialName={habit.name}
+                  submitLabel="Plant again"
+                  onCancel={() => setReplanting(false)}
+                  allowSavings={false}
+                  onAdd={handleReplant}
+                />
+              )}
+            </div>
+          )}
+
+          {lifecycle.status === "completed" && (
+            <p className="completed-note">
+              {habit.goalOutcome === "reached"
+                ? "Your goal is complete. Take a moment to enjoy how far you’ve grown."
+                : "This growing season is complete. Your plant’s progress is here to celebrate."}
+            </p>
+          )}
+          {habit.goalOutcomeNote && (
+            <p className="habit-reflection-note">
+              <strong>Your reflection:</strong> {habit.goalOutcomeNote}
+            </p>
+          )}
+
+          <div className="history-heading">
+            <span>Last 7 days</span>
+          </div>
+          <ul
+            className="week-history"
+            aria-label={`${habit.name} weekly history`}
+          >
+            {week.map(({ date, completionCount }) => {
+              const done = completionCount > 0;
+              return (
+                <li className="history-day" key={date}>
+                  <span>{formatWeekday(date)}</span>
+                  <span
+                    className={`history-dot${done ? " is-complete" : ""}`}
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">
+                    {date}: {done ? "completed" : "not completed"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+
+          <div className="task-row-actions">
+            {editing ? (
+              <form className="rename-form" onSubmit={handleSave}>
+                <label className="sr-only" htmlFor={`rename-${habit.id}`}>
+                  Rename {habit.name}
+                </label>
+                <input
+                  id={`rename-${habit.id}`}
+                  autoFocus
+                  value={draft}
+                  maxLength={GARDEN_RULES.text.maximumHabitNameLength}
+                  onChange={(event) => {
+                    setDraft(event.target.value);
+                    setEditError("");
+                  }}
+                  onKeyDown={handleEditKeyDown}
+                  aria-describedby={
+                    editError ? `rename-error-${habit.id}` : undefined
+                  }
+                />
+                <div className="rename-actions">
+                  <button className="text-button" type="submit">
+                    Save
+                  </button>
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => {
+                      setDraft(habit.name);
+                      setEditError("");
+                      setEditing(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+                {editError && (
+                  <span
+                    className="form-message form-message-error"
+                    id={`rename-error-${habit.id}`}
+                    role="alert"
+                  >
+                    {editError}
+                  </span>
+                )}
+              </form>
+            ) : (
+              <button
+                className="text-button"
+                type="button"
+                onClick={() => {
+                  setDraft(habit.name);
+                  setEditNotice("");
+                  setEditing(true);
+                }}
+              >
+                Rename
+              </button>
+            )}
             <button
-              className="icon-button"
+              className="text-button task-remove-button"
               type="button"
-              aria-label={`Rename ${habit.name}`}
-              onClick={() => {
-                setDraft(habit.name);
-                setEditNotice("");
-                setEditing(true);
-              }}
-            >
-              Rename
-            </button>
-            <button
-              className="icon-button icon-button-remove"
-              type="button"
-              aria-label={`Remove ${habit.name}`}
               onClick={() => void onDelete()}
             >
               Remove
             </button>
           </div>
-        )}
-      </div>
-
-      <div className="habit-tags" aria-label="Habit details">
-        <span className={`habit-tag difficulty-${habit.difficulty}`}>
-          {habit.difficulty} · {habit.durationType === "ongoing" ? "ongoing" : "goal"}
-        </span>
-        {plantSpecies && <span className="habit-tag">{plantSpecies.name}</span>}
-        {lifecycle.status !== "active" && (
-          <span className="habit-tag habit-status-tag">
-            {lifecycle.status === "withered" ? "Resting" : "Complete"}
-          </span>
-        )}
-      </div>
-
-      <label
-        className={`done-toggle${completedToday ? " is-done" : ""}`}
-      >
-        <input
-          type="checkbox"
-          checked={completedToday}
-          disabled={!canCheckIn}
-          onChange={() => void handleToggleToday()}
-        />
-        <span className="checkbox-mark" aria-hidden="true">
-          {completedToday ? "✓" : ""}
-        </span>
-        <span>
-          {completedToday
-            ? "Done today — undo"
-            : canCheckIn
-              ? "Done today"
-              : "Check-in resting"}
-        </span>
-      </label>
-
-      {habit.goalText && (
-        <p className="habit-goal-text">
-          <strong>Your goal:</strong> {habit.goalText}
-        </p>
-      )}
-
-      {progress.totalDays !== null && (
-        <div className="habit-goal-progress">
-          <div className="habit-goal-progress-copy">
-            <span>
-              {progress.completedDays} of {progress.totalDays} days
-            </span>
-            <span>{Math.round(progress.progressPercent ?? 0)}%</span>
-          </div>
-          <progress
-            value={progress.progressPercent ?? 0}
-            max={GARDEN_RULES.calendar.percentageScale}
-            aria-label={`${habit.name} goal progress`}
-          />
-          {lifecycle.status === "active" && (
-            <span className="form-help">
-              {progress.daysLeft} {progress.daysLeft === 1 ? "day" : "days"} left
-            </span>
-          )}
         </div>
       )}
-
-      <div className="habit-streak" aria-live="polite">
-        {streak > 0 ? (
-          <span>
-            {streak} {streak === 1 ? "day" : "days"} in a row 🌱
-          </span>
-        ) : (
-          <span className="streak-resting">Ready when you are — no hurry.</span>
-        )}
-      </div>
-      <p className="habit-milestone" aria-live="polite">
-        {getNextMilestone(habit, today)}
-      </p>
-
-      {lifecycle.needsReflection && (
-        <section className="goal-reflection" aria-labelledby={`reflection-${habit.id}`}>
-          <h4 id={`reflection-${habit.id}`}>A moment to reflect</h4>
-          <p>
-            Your goal window has passed. How did it go? Every step can teach you
-            something useful.
-          </p>
-          <label htmlFor={`reflection-note-${habit.id}`}>
-            Optional note
-            <textarea
-              id={`reflection-note-${habit.id}`}
-              value={reflectionNote}
-              maxLength={GARDEN_RULES.text.maximumJournalNoteLength}
-              onChange={(event) => {
-                setReflectionNote(event.target.value);
-                setReflectionError("");
-              }}
-            />
-          </label>
-          <span className="form-help">
-            {reflectionNote.length}/{GARDEN_RULES.text.maximumJournalNoteLength}
-          </span>
-          <div className="reflection-actions">
-            <button
-              className="button button-primary"
-              type="button"
-              disabled={reflectionBusy}
-              onClick={() => void saveGoalOutcome("reached")}
-            >
-              I reached my goal
-            </button>
-            <button
-              className="button button-soft"
-              type="button"
-              disabled={reflectionBusy}
-              onClick={() => void saveGoalOutcome("not_reached")}
-            >
-              I’m still working toward it
-            </button>
-          </div>
-          {reflectionError && (
-            <p className="form-message form-message-error" role="alert">
-              {reflectionError}
-            </p>
-          )}
-        </section>
-      )}
-
-      {lifecycle.status === "withered" && (
-        <div className="replant-prompt">
-          <p>
-            This plant’s growing season has ended. Its story stays here, and a
-            fresh start is always possible.
-          </p>
-          {!replanting && (
-            <button
-              className="button button-soft"
-              type="button"
-              onClick={() => setReplanting(true)}
-            >
-              Replant this habit
-            </button>
-          )}
-          {replanting && (
-            <HabitForm
-              idPrefix={`replant-${habit.id}`}
-              initialName={habit.name}
-              submitLabel="Plant again"
-              onCancel={() => setReplanting(false)}
-              onAdd={handleReplant}
-            />
-          )}
-        </div>
-      )}
-
-      {lifecycle.status === "completed" && (
-        <p className="completed-note">
-          {habit.goalOutcome === "reached"
-            ? "Your goal is complete. Take a moment to enjoy how far you’ve grown."
-            : "This growing season is complete. Your plant’s progress is here to celebrate."}
-        </p>
-      )}
-      {habit.goalOutcomeNote && (
-        <p className="habit-reflection-note">
-          <strong>Your reflection:</strong> {habit.goalOutcomeNote}
-        </p>
-      )}
-
-      <div className="history-heading">
-        <span>Last 7 days</span>
-        {editNotice && <span className="edit-notice">{editNotice}</span>}
-      </div>
-      <ul className="week-history" aria-label={`${habit.name} weekly history`}>
-        {week.map(({ date, completionCount }) => {
-          const done = completionCount > 0;
-          return (
-            <li className="history-day" key={date}>
-              <span>{formatWeekday(date)}</span>
-              <span className={`history-dot${done ? " is-complete" : ""}`} aria-hidden="true" />
-              <span className="sr-only">
-                {date}: {done ? "completed" : "not completed"}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
     </article>
   );
 }

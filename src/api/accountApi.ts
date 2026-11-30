@@ -34,11 +34,19 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
 
-  const response = await fetch(`/api${path}`, {
-    ...options,
-    credentials: "include",
-    headers,
-  });
+  let response: Response;
+  try {
+    response = await fetch(`/api${path}`, {
+      ...options,
+      credentials: "include",
+      headers,
+    });
+  } catch {
+    throw new ApiError(
+      "The account server is not reachable. Your guest garden is still safe on this device.",
+      0,
+    );
+  }
   if (response.status === 204) return undefined as T;
 
   let payload: unknown = null;
@@ -56,7 +64,9 @@ async function request<T>(
     const message =
       typeof body.message === "string"
         ? body.message
-        : "We couldn't complete that request. Please try again.";
+        : response.status >= 500
+          ? `The account server returned an unexpected error (HTTP ${response.status}). Please try again.`
+          : `The account server couldn't process that request (HTTP ${response.status}). Please check the details and try again.`;
     throw new ApiError(
       message,
       response.status,
@@ -134,6 +144,12 @@ export const accountApi = {
   },
   deleteHabit(id: string): Promise<void> {
     return request(`/habits/${encodeURIComponent(id)}`, { method: "DELETE" });
+  },
+  archiveHabit(id: string): Promise<{ habit: AccountHabit }> {
+    return post(`/habits/${encodeURIComponent(id)}/archive`, {});
+  },
+  restoreHabit(id: string): Promise<{ habit: AccountHabit }> {
+    return post(`/habits/${encodeURIComponent(id)}/restore`, {});
   },
   setCompletion(id: string, date: string, complete: boolean): Promise<void> {
     const method = complete ? "PUT" : "DELETE";

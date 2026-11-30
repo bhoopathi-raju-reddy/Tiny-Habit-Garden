@@ -1,4 +1,6 @@
-import { PLANT_SPECIES } from "../logic/constants";
+import { GARDEN_RULES, PLANT_SPECIES } from "../logic/constants";
+import type { PlantOrnaments } from "../logic/gardenLogic";
+import { useEffect, useState, type CSSProperties } from "react";
 import type {
   GrowthStage,
   PlantHealth,
@@ -10,7 +12,27 @@ type PlantProps = {
   species: PlantSpeciesId;
   health: PlantHealth;
   resting?: boolean;
+  ornaments?: PlantOrnaments | null;
 };
+
+type PlantManifest = Record<string, Record<string, string> | null>;
+
+let plantManifestRequest: Promise<PlantManifest | null> | null = null;
+
+function loadPlantManifest(): Promise<PlantManifest | null> {
+  if (!plantManifestRequest) {
+    plantManifestRequest = fetch("/plants/manifest.json")
+      .then(async (response) => {
+        if (!response.ok) return null;
+        const value: unknown = await response.json();
+        return value && typeof value === "object"
+          ? (value as PlantManifest)
+          : null;
+      })
+      .catch(() => null);
+  }
+  return plantManifestRequest;
+}
 
 const STAGE_LEVEL: Record<GrowthStage, number> = {
   Seed: 0,
@@ -32,7 +54,21 @@ export default function Plant({
   species: speciesId,
   health,
   resting = false,
+  ornaments = null,
 }: PlantProps) {
+  const [manifest, setManifest] = useState<PlantManifest | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void loadPlantManifest().then((value) => {
+      if (!cancelled) {
+        setManifest(value);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const species = PLANT_SPECIES.find((item) => item.id === speciesId);
   const plant = species ?? PLANT_SPECIES[0];
   const level = STAGE_LEVEL[stage];
@@ -63,6 +99,42 @@ export default function Plant({
   const label = `${plant.name}, ${stage.toLowerCase()} stage plant${
     condition ? `, ${condition}` : ""
   }`;
+  const stageFileName =
+    stage === "Leafy plant" || stage === "Young plant"
+      ? stage === "Leafy plant"
+        ? "leafy"
+        : "young-plant"
+      : stage === "Small tree"
+        ? "small-tree"
+        : stage === "Young tree"
+          ? "young-tree"
+          : stage === "Growing tree"
+            ? "growing-tree"
+            : stage === "Big tree"
+              ? "big-tree"
+              : stage.toLowerCase();
+  const spritePath = manifest?.[plant.id]?.[stageFileName] ?? null;
+
+  if (spritePath) {
+    return (
+      <img
+        className={`plant-art plant-pixel-sprite plant-health-${health}${
+          isResting ? " is-resting" : ""
+        }`}
+        src={spritePath}
+        alt={label}
+        width="64"
+        height="64"
+        decoding="async"
+      />
+    );
+  }
+  const ornamentPositions = [
+    { x: 18, y: 22 },
+    { x: 31, y: 13 },
+    { x: 43, y: 23 },
+    { x: 24, y: 33 },
+  ];
 
   return (
     <svg
@@ -324,6 +396,52 @@ export default function Plant({
           <rect x="47" y="14" width="5" height="3" fill="#8b9b84" />
           <rect x="45" y="17" width="4" height="3" fill="#8b9b84" />
           <rect x="49" y="20" width="5" height="3" fill="#8b9b84" />
+        </g>
+      )}
+      {ornaments && (
+        <g
+          aria-hidden="true"
+          className="plant-ornaments"
+          style={{
+            "--ornament-fall-duration": `${GARDEN_RULES.visualEffects.fallAnimationMilliseconds}ms`,
+          } as CSSProperties}
+        >
+          {Array.from({ length: ornaments.visibleCount }, (_, index) => {
+            const position = ornamentPositions[index];
+            if (!position) return null;
+            return ornaments.kind === "fruit" ? (
+              <rect
+                className="plant-ornament"
+                key={`visible-${index}`}
+                x={position.x}
+                y={position.y}
+                width="5"
+                height="5"
+                fill={flower}
+              />
+            ) : (
+              <g
+                className="plant-ornament"
+                key={`visible-${index}`}
+                transform={`translate(${position.x} ${position.y})`}
+              >
+                <rect x="1" y="0" width="3" height="3" fill={flower} />
+                <rect x="0" y="1" width="5" height="3" fill={flower} />
+                <rect x="2" y="2" width="2" height="2" fill="#e8b85d" />
+              </g>
+            );
+          })}
+          {Array.from({ length: ornaments.fallingCount }, (_, index) => (
+            <rect
+              className="plant-ornament plant-ornament-falling"
+              key={`falling-${index}`}
+              x={30 + index * 5}
+              y="19"
+              width="5"
+              height="5"
+              fill={flower}
+            />
+          ))}
         </g>
       )}
     </svg>

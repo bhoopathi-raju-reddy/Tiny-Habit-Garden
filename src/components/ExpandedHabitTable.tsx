@@ -1,0 +1,264 @@
+import { useState, type FormEvent } from "react";
+import { GARDEN_RULES } from "../logic/constants";
+import {
+  getGrowthStage,
+  getHealthState,
+  getNextMilestone,
+} from "../logic/gardenLogic";
+import { calculateStreak, isCompletedOn } from "../logic/habits";
+import type { Difficulty, GardenHabit, PlantHealth } from "../logic/types";
+import type { HabitActionResult } from "../hooks/useHabits";
+import Plant from "./Plant";
+import SavingsRose from "./SavingsRose";
+
+type DifficultyFilter = Difficulty | "all" | "savings";
+
+type ExpandedHabitTableProps = {
+  habits: GardenHabit[];
+  growthTotals: Record<string, number>;
+  today: string;
+  onToggleToday: (habitId: string) => void | Promise<void>;
+  onRename: (
+    habitId: string,
+    name: string,
+  ) => HabitActionResult | Promise<HabitActionResult>;
+  onDelete: (habitId: string, name: string) => void | Promise<void>;
+};
+
+function formatDifficulty(difficulty: Difficulty): string {
+  return difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
+}
+
+function formatStreak(streak: number): string {
+  return `${streak} ${streak === 1 ? "day" : "days"}`;
+}
+
+function formatHealth(health: PlantHealth): string {
+  return health.charAt(0).toUpperCase() + health.slice(1);
+}
+
+export default function ExpandedHabitTable({
+  habits,
+  growthTotals,
+  today,
+  onToggleToday,
+  onRename,
+  onDelete,
+}: ExpandedHabitTableProps) {
+  const [filter, setFilter] = useState<DifficultyFilter>("all");
+  const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState("");
+  const [error, setError] = useState("");
+  const filteredHabits =
+    filter === "all"
+      ? habits
+      : filter === "savings"
+        ? habits.filter((habit) => habit.kind === "savings")
+        : habits.filter(
+            (habit) =>
+              habit.kind === "habit" && habit.difficulty === filter,
+          );
+
+  function startRename(habit: GardenHabit) {
+    setEditingHabitId(habit.id);
+    setDraftName(habit.name);
+    setError("");
+  }
+
+  async function saveRename(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingHabitId) return;
+    let result: HabitActionResult;
+    try {
+      result = await onRename(editingHabitId, draftName);
+    } catch (renameError) {
+      setError(
+        renameError instanceof Error
+          ? renameError.message
+          : "That name couldn't be saved. Please try again.",
+      );
+      return;
+    }
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    setEditingHabitId(null);
+    setError(result.warning ?? "");
+  }
+
+  return (
+    <div className="habit-table-wrap">
+      <div className="habit-table-toolbar">
+        <p>Every plant, in one tidy list.</p>
+        <label className="habit-table-filter">
+          Difficulty
+          <select
+            value={filter}
+            onChange={(event) => {
+              const nextFilter = event.target.value;
+              if (
+                nextFilter === "all" ||
+                nextFilter === "easy" ||
+                nextFilter === "medium" ||
+                nextFilter === "hard" ||
+                nextFilter === "savings"
+              ) {
+                setFilter(nextFilter);
+              }
+            }}
+          >
+            <option value="all">All difficulties</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+            <option value="savings">Savings</option>
+          </select>
+        </label>
+      </div>
+      <div className="habit-table-scroll">
+        <table className="habit-table">
+          <caption className="sr-only">Full garden task list</caption>
+          <thead>
+            <tr>
+              <th scope="col">Plant</th>
+              <th scope="col">Name</th>
+              <th scope="col">Difficulty</th>
+              <th scope="col">Streak</th>
+              <th scope="col">Health</th>
+              <th scope="col">Next milestone</th>
+              <th scope="col">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredHabits.map((habit) => {
+              const habitWithCurrentGrowth = {
+                ...habit,
+                growthTotal: Math.max(
+                  habit.growthTotal,
+                  growthTotals[habit.id] ?? 0,
+                ),
+              };
+              const stage = getGrowthStage(habitWithCurrentGrowth, today);
+              const health = getHealthState(habit, today);
+              const milestone = getNextMilestone(
+                habitWithCurrentGrowth,
+                today,
+              );
+              const isEditing = editingHabitId === habit.id;
+
+              return (
+                <tr key={habit.id}>
+                  <td>
+                    {habit.kind === "savings" ? (
+                      <SavingsRose habit={habit} today={today} compact />
+                    ) : (
+                      <Plant
+                        stage={stage}
+                        species={habit.plantSpecies}
+                        health={health}
+                      />
+                    )}
+                  </td>
+                  <th scope="row" className="habit-table-name">
+                    {isEditing ? (
+                      <form
+                        className="habit-table-rename"
+                        onSubmit={(event) => void saveRename(event)}
+                      >
+                        <label className="sr-only" htmlFor={`rename-${habit.id}`}>
+                          Rename {habit.name}
+                        </label>
+                        <input
+                          id={`rename-${habit.id}`}
+                          value={draftName}
+                          maxLength={GARDEN_RULES.text.maximumHabitNameLength}
+                          onChange={(event) => setDraftName(event.target.value)}
+                        />
+                        <button className="button button-primary" type="submit">
+                          Save
+                        </button>
+                        <button
+                          className="button button-soft"
+                          type="button"
+                          onClick={() => {
+                            setEditingHabitId(null);
+                            setError("");
+                          }}
+                        >
+                          Cancel
+                        </button>
+                      </form>
+                    ) : (
+                      <span title={habit.name}>{habit.name}</span>
+                    )}
+                    {isEditing && error && (
+                      <span className="form-message-error" role="alert">
+                        {error}
+                      </span>
+                    )}
+                    {!isEditing && error && (
+                      <span className="sr-only" role="status">
+                        {error}
+                      </span>
+                    )}
+                  </th>
+                  <td>
+                    {habit.kind === "savings"
+                      ? "Savings"
+                      : formatDifficulty(habit.difficulty)}
+                  </td>
+                  <td>{formatStreak(calculateStreak(habit, today))}</td>
+                  <td>
+                    {habit.kind === "savings" ? (
+                      "Not applicable"
+                    ) : (
+                      <>
+                        <span
+                          className={`health-dot health-dot-${health}`}
+                          aria-hidden="true"
+                        />
+                        <span>{formatHealth(health)}</span>
+                      </>
+                    )}
+                  </td>
+                  <td className="habit-table-milestone">{milestone}</td>
+                  <td>
+                    <div className="habit-table-actions">
+                      <label className="habit-table-check">
+                        <input
+                          type="checkbox"
+                          checked={isCompletedOn(habit, today)}
+                          onChange={() => void onToggleToday(habit.id)}
+                        />
+                        {habit.kind === "savings"
+                          ? `I saved ₹${habit.dailyAmount} today`
+                          : "Done today"}
+                      </label>
+                      {!isEditing && (
+                        <button
+                          className="text-button"
+                          type="button"
+                          onClick={() => startRename(habit)}
+                        >
+                          Rename
+                        </button>
+                      )}
+                      <button
+                        className="text-button habit-remove-button"
+                        type="button"
+                        onClick={() => void onDelete(habit.id, habit.name)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

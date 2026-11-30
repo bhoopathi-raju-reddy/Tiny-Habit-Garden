@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  BrowserRouter,
+  useLocation,
+  useNavigate,
+  useRoutes,
+} from "react-router-dom";
 import AccountPanel, { type AccountPage } from "./components/AccountPanel";
 import EmptyState from "./components/EmptyState";
+import ExpandedHabitTable from "./components/ExpandedHabitTable";
+import ExpandedPaneDialog from "./components/ExpandedPaneDialog";
 import Garden from "./components/Garden";
 import HabitCard from "./components/HabitCard";
 import HabitForm from "./components/HabitForm";
@@ -10,40 +18,55 @@ import WeeklySummary from "./components/WeeklySummary";
 import { accountApi, ApiError, type AccountUser } from "./api/accountApi";
 import { useAccountHabits } from "./hooks/useAccountHabits";
 import { calculateStreak, isCompletedOn } from "./logic/habits";
+import { evaluateHabitStatus } from "./logic/gardenLogic";
 import { useHabits } from "./hooks/useHabits";
+import type { HabitActionResult } from "./hooks/useHabits";
+import type { GardenHabitInput } from "./logic/types";
 import { useToday } from "./hooks/useToday";
 import { useTimeOfDay } from "./hooks/useTimeOfDay";
+import SiteNavigation, {
+  DashboardPagesMenu,
+} from "./components/SiteNavigation";
+import RouteEffects from "./components/RouteEffects";
+import NotFoundPage from "./pages/NotFoundPage";
+import GardenPage from "./pages/GardenPage";
+import HabitsPage from "./pages/HabitsPage";
+import AboutPage from "./pages/AboutPage";
+import HowItWorksPage from "./pages/HowItWorksPage";
+import HomePage from "./pages/HomePage";
+import PlantsPage from "./pages/PlantsPage";
 
 type AppPage = "garden" | AccountPage;
-
-function getPage(pathname: string): AppPage {
-  if (pathname === "/signup") return "signup";
-  if (pathname === "/forgot-password") return "forgot";
-  if (pathname === "/verify") return "verify";
-  if (pathname === "/reset-password") return "reset";
-  if (pathname === "/login") return "login";
-  return "garden";
-}
+type ExpandedPane = "garden" | "tasks";
 
 function getPagePath(page: AppPage): string {
-  if (page === "garden") return "/";
+  if (page === "garden") return "/app";
   if (page === "signup") return "/signup";
-  if (page === "forgot") return "/forgot-password";
+  if (page === "forgot") return "/forgot";
   if (page === "verify") return "/verify";
-  if (page === "reset") return "/reset-password";
+  if (page === "reset") return "/reset";
   return "/login";
 }
 
 function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 401) {
+      return "Please sign in before using account features.";
+    }
+    if (error.status === 429) {
+      return "Please wait a few minutes and try again.";
+    }
+  }
   return error instanceof Error
     ? error.message
-    : "Your garden couldn't be synced. Please try again.";
+    : "We couldn't save that change just now. Please try again.";
 }
 
-export default function App() {
+function RoutedApp() {
   const [announcement, setAnnouncement] = useState("");
-  const [page, setPage] = useState<AppPage>(() => getPage(window.location.pathname));
   const [notice, setNotice] = useState("");
+  const [addHabitOpen, setAddHabitOpen] = useState(false);
+  const [expandedPane, setExpandedPane] = useState<ExpandedPane | null>(null);
   const [accountUser, setAccountUser] = useState<AccountUser | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [authIssue, setAuthIssue] = useState("");
@@ -52,8 +75,69 @@ export default function App() {
   const importAttemptedFor = useRef<string | null>(null);
   const today = useToday();
   const timeOfDay = useTimeOfDay();
+  const location = useLocation();
+  const routerNavigate = useNavigate();
+  const isDashboardPage = location.pathname === "/app";
   const guestGarden = useHabits();
   const accountGarden = useAccountHabits(accountUser?.id ?? null);
+  const habits = accountUser ? accountGarden.habits : guestGarden.habits;
+  const activeHabits = habits.filter(
+    (habit) => evaluateHabitStatus(habit, today).status === "active",
+  );
+  const activeSavingsExists = activeHabits.some(
+    (habit) => habit.kind === "savings",
+  );
+  const taskSections = [
+    {
+      id: "easy",
+      title: "Easy",
+      items: activeHabits.filter(
+        (habit) => habit.kind === "habit" && habit.difficulty === "easy",
+      ),
+    },
+    {
+      id: "medium",
+      title: "Medium",
+      items: activeHabits.filter(
+        (habit) => habit.kind === "habit" && habit.difficulty === "medium",
+      ),
+    },
+    {
+      id: "hard",
+      title: "Hard",
+      items: activeHabits.filter(
+        (habit) => habit.kind === "habit" && habit.difficulty === "hard",
+      ),
+    },
+    {
+      id: "savings",
+      title: "Savings",
+      items: activeHabits.filter((habit) => habit.kind === "savings"),
+    },
+  ];
+  const growthTotals = accountUser
+    ? accountGarden.growthTotals
+    : guestGarden.growthTotals;
+  const expandedPaneTrigger = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (addHabitOpen) {
+      requestAnimationFrame(() => {
+        document.getElementById("habit-name")?.focus();
+      });
+    }
+  }, [addHabitOpen]);
+
+  useEffect(() => {
+    if (!expandedPane) {
+      if (isDashboardPage) expandedPaneTrigger.current?.focus();
+      expandedPaneTrigger.current = null;
+    }
+  }, [expandedPane, isDashboardPage]);
+
+  useEffect(() => {
+    if (!isDashboardPage) setExpandedPane(null);
+  }, [isDashboardPage]);
 
   useEffect(() => {
     let active = true;
@@ -76,20 +160,10 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    function handlePopState() {
-      setPage(getPage(window.location.pathname));
-      setNotice("");
-    }
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
-
   const navigate = useCallback((nextPage: AppPage, nextNotice = "") => {
-    window.history.pushState({}, "", getPagePath(nextPage));
-    setPage(nextPage);
+    routerNavigate(getPagePath(nextPage));
     setNotice(nextNotice);
-  }, []);
+  }, [routerNavigate]);
 
   const attemptGuestImport = useCallback(async () => {
     if (
@@ -186,9 +260,7 @@ export default function App() {
   }
 
   async function handleToggleToday(habitId: string): Promise<void> {
-    const habit = (accountUser ? accountGarden.habits : guestGarden.habits).find(
-      (item) => item.id === habitId,
-    );
+    const habit = habits.find((item) => item.id === habitId);
     if (!habit) return;
     const completing = !isCompletedOn(habit, today);
 
@@ -208,213 +280,415 @@ export default function App() {
     }
   }
 
-  function focusHabitInput() {
-    document.getElementById("habit-name")?.focus();
+  async function handleAddHabit(
+    input: GardenHabitInput,
+  ): Promise<HabitActionResult> {
+    const result = await (accountUser
+      ? accountGarden.addHabit(input)
+      : guestGarden.addHabit(input));
+    if (!result.error) setAddHabitOpen(false);
+    return result;
   }
 
-  const token = new URLSearchParams(window.location.search).get("token") ?? "";
+  function handleArchiveHabit(id: string): Promise<HabitActionResult> | HabitActionResult {
+    return accountUser
+      ? accountGarden.archiveHabit(id)
+      : guestGarden.archiveHabit(id);
+  }
+
+  function handleRestoreHabit(id: string): Promise<HabitActionResult> | HabitActionResult {
+    return accountUser
+      ? accountGarden.restoreHabit(id)
+      : guestGarden.restoreHabit(id);
+  }
+
+  function openExpandedPane(
+    pane: ExpandedPane,
+    trigger: HTMLButtonElement,
+  ) {
+    expandedPaneTrigger.current = trigger;
+    setExpandedPane(pane);
+  }
+
+  function closeExpandedPane() {
+    setExpandedPane(null);
+  }
+
+  function focusHabitInput() {
+    setAddHabitOpen(true);
+  }
+
+  const token = new URLSearchParams(location.search).get("token") ?? "";
   const accountControl = accountUser ? (
-    <div className="account-control">
-      <span className="account-email" title={accountUser.email}>
-        {accountUser.email}
-      </span>
-      <button
-        className="button button-soft"
-        type="button"
-        disabled={isImporting}
-        onClick={() => void handleLogout()}
-      >
-        Sign out
-      </button>
-    </div>
+    <details className="account-menu">
+      <summary aria-label={`Account menu for ${accountUser.email}`}>
+        Account
+      </summary>
+      <div className="account-menu-popover">
+        <span className="account-email" title={accountUser.email}>
+          {accountUser.email}
+        </span>
+        <button
+          className="button button-soft"
+          type="button"
+          disabled={isImporting}
+          onClick={() => void handleLogout()}
+        >
+          Sign out
+        </button>
+      </div>
+    </details>
   ) : (
     <button
       className="button button-soft"
       type="button"
       onClick={() => navigate("login")}
     >
-      Sign in or sync
+      Sign in
     </button>
   );
 
-  return (
-    <div className="app-shell" data-time-of-day={timeOfDay}>
-      <Header today={today} accountControl={accountControl} />
-      {page !== "garden" ? (
-        <AccountPanel
-          page={page}
-          token={token}
-          notice={notice}
-          onNavigate={(nextPage, nextNotice) =>
-            navigate(nextPage, nextNotice)
-          }
-          onLogin={handleLogin}
-          onSignup={handleSignup}
-          onForgot={async (email) =>
-            (await accountApi.requestPasswordReset(email)).message
-          }
-          onResendVerification={async (email) =>
-            (await accountApi.resendVerification(email)).message
-          }
-          onVerify={async (verificationToken) => {
-            await accountApi.verifyEmail(verificationToken);
-          }}
-          onResetPassword={async (resetToken, password) => {
-            await accountApi.resetPassword(resetToken, password);
-          }}
+  function renderAccountPage(accountPage: AccountPage) {
+    return (
+      <AccountPanel
+        page={accountPage}
+        token={token}
+        notice={notice}
+        onNavigate={(nextPage, nextNotice) =>
+          navigate(nextPage, nextNotice)
+        }
+        onLogin={handleLogin}
+        onSignup={handleSignup}
+        onForgot={async (email) =>
+          (await accountApi.requestPasswordReset(email)).message
+        }
+        onResendVerification={async (email) =>
+          (await accountApi.resendVerification(email)).message
+        }
+        onVerify={async (verificationToken) => {
+          await accountApi.verifyEmail(verificationToken);
+        }}
+        onResetPassword={async (resetToken, password) => {
+          await accountApi.resetPassword(resetToken, password);
+        }}
+      />
+    );
+  }
+
+  const route = useRoutes([
+    {
+      path: "/",
+      element: <HomePage habits={habits} today={today} />,
+    },
+    { path: "/app", element: null },
+    {
+      path: "/garden",
+      element: (
+        <GardenPage
+          habits={habits}
+          growthTotals={growthTotals}
+          today={today}
+          onArchive={handleArchiveHabit}
+          onRestore={handleRestoreHabit}
         />
-      ) : authLoading ? (
-        <main className="garden-loading" role="status">
+      ),
+    },
+    {
+      path: "/habits",
+      element: (
+        <HabitsPage
+          habits={activeHabits}
+          growthTotals={growthTotals}
+          today={today}
+          onToggleToday={handleToggleToday}
+          onRename={(habitId, name) =>
+            accountUser
+              ? accountGarden.renameHabit(habitId, name)
+              : guestGarden.renameHabit(habitId, name)
+          }
+          onDelete={handleDelete}
+        />
+      ),
+    },
+    { path: "/plants", element: <PlantsPage /> },
+    { path: "/how-it-works", element: <HowItWorksPage /> },
+    { path: "/about", element: <AboutPage /> },
+    { path: "/login", element: renderAccountPage("login") },
+    { path: "/signup", element: renderAccountPage("signup") },
+    { path: "/forgot", element: renderAccountPage("forgot") },
+    { path: "/forgot-password", element: renderAccountPage("forgot") },
+    { path: "/verify", element: renderAccountPage("verify") },
+    { path: "/reset", element: renderAccountPage("reset") },
+    { path: "/reset-password", element: renderAccountPage("reset") },
+    { path: "*", element: <NotFoundPage /> },
+  ]);
+
+  return (
+    <div
+      className={`app-shell ${isDashboardPage ? "app-shell-dashboard" : "app-shell-pages"}`}
+      data-page={isDashboardPage ? "garden" : location.pathname.slice(1) || "home"}
+      data-time-of-day={timeOfDay}
+    >
+      <RouteEffects />
+      <a className="skip-link" href="#page-content">
+        Skip to content
+      </a>
+      {isDashboardPage ? (
+        <Header
+          today={today}
+          accountControl={accountControl}
+          navigationControl={<DashboardPagesMenu />}
+        />
+      ) : (
+        <SiteNavigation accountControl={accountControl} />
+      )}
+      {isDashboardPage ? authLoading ? (
+        <main className="garden-loading" id="page-content" tabIndex={-1} role="status">
+          <h1 className="sr-only" id="page-title" tabIndex={-1}>
+            My garden
+          </h1>
           Opening your garden…
         </main>
       ) : accountUser && accountGarden.isLoading ? (
-        <main className="garden-loading" role="status">
+        <main className="garden-loading" id="page-content" tabIndex={-1} role="status">
+          <h1 className="sr-only" id="page-title" tabIndex={-1}>
+            My garden
+          </h1>
           Bringing your garden together…
         </main>
       ) : (
         <>
-          {(authIssue ||
-            importError ||
-            (accountUser ? accountGarden.error : guestGarden.storageIssue?.message)) && (
-            <div className="storage-note" role="status">
-              <span>
-                {importError ||
-                  (accountUser ? accountGarden.error : guestGarden.storageIssue?.message) ||
-                  authIssue}
-              </span>
-              {importError && accountUser?.firstVerifiedSignIn && (
-                <button
-                  className="text-button"
-                  type="button"
-                  disabled={isImporting}
-                  onClick={() => void attemptGuestImport()}
-                >
-                  {isImporting ? "Importing…" : "Try importing again"}
-                </button>
-              )}
-            </div>
-          )}
-          {accountUser && importError && guestGarden.habits.length > 0 && (
-            <p className="account-guest-note">
-              Your local guest garden is still saved on this device.
-            </p>
-          )}
-          <main>
-            {(accountUser ? accountGarden.habits : guestGarden.habits).length ===
-            0 ? (
-              <div className="empty-layout">
-                <EmptyState
-                  onPlantFirstHabit={focusHabitInput}
-                  onTryExamples={() =>
-                    accountUser
-                      ? void accountGarden.loadExamples()
-                      : guestGarden.loadExamples()
-                  }
-                />
-                <HabitForm
-                  onAdd={
-                    accountUser
-                      ? accountGarden.addHabit
-                      : guestGarden.addHabit
-                  }
-                />
-              </div>
+          <div className="add-habit-area">
+            {addHabitOpen ? (
+              <HabitForm
+                onAdd={handleAddHabit}
+                onCancel={() => setAddHabitOpen(false)}
+                savingsExists={activeSavingsExists}
+              />
             ) : (
-              <>
-                <div className="overview-grid">
-                  <Garden
-                    habits={
-                      accountUser ? accountGarden.habits : guestGarden.habits
-                    }
-                    growthTotals={
-                      accountUser
-                        ? accountGarden.growthTotals
-                        : guestGarden.growthTotals
-                    }
-                    today={today}
-                  />
-                  <WeeklySummary
-                    habits={
-                      accountUser ? accountGarden.habits : guestGarden.habits
-                    }
-                    today={today}
-                  />
-                  <MilestoneSummary
-                    habits={
-                      accountUser ? accountGarden.habits : guestGarden.habits
-                    }
-                    growthTotals={
-                      accountUser
-                        ? accountGarden.growthTotals
-                        : guestGarden.growthTotals
-                    }
-                    today={today}
-                  />
-                </div>
-                <div className="habit-section-heading">
+              <button
+                className="add-habit-collapsed"
+                type="button"
+                onClick={() => setAddHabitOpen(true)}
+              >
+                <span className="add-habit-plus" aria-hidden="true">
+                  +
+                </span>
+                <span>What small habit do you want to grow?</span>
+                <span className="add-habit-action">Add a habit</span>
+              </button>
+            )}
+          </div>
+          <main className="dashboard-main" id="page-content" tabIndex={-1}>
+            {(authIssue ||
+              importError ||
+              (accountUser
+                ? accountGarden.error
+                : guestGarden.storageIssue?.message)) && (
+              <div className="storage-note" role="status">
+                <span>
+                  {importError ||
+                    (accountUser
+                      ? accountGarden.error
+                      : guestGarden.storageIssue?.message) ||
+                    authIssue}
+                </span>
+                {importError && accountUser?.firstVerifiedSignIn && (
+                  <button
+                    className="text-button"
+                    type="button"
+                    disabled={isImporting}
+                    onClick={() => void attemptGuestImport()}
+                  >
+                    {isImporting ? "Importing…" : "Try importing again"}
+                  </button>
+                )}
+              </div>
+            )}
+            {accountUser && importError && guestGarden.habits.length > 0 && (
+              <p className="account-guest-note">
+                Your local guest garden is still saved on this device.
+              </p>
+            )}
+            <div className="dashboard-grid">
+              <section className="dashboard-pane task-pane">
+                <div className="pane-header">
                   <div>
-                    <h2>Your tiny habits</h2>
-                    <p>Every check-in is a little bit of care.</p>
+                    <p className="eyebrow">Small steps, gathered here</p>
+                    <h1 id="page-title" tabIndex={-1}>
+                      Your tiny habits
+                    </h1>
                   </div>
-                  <HabitForm
-                    onAdd={
-                      accountUser
-                        ? accountGarden.addHabit
-                        : guestGarden.addHabit
+                  <button
+                    className="pane-expand-button"
+                    type="button"
+                    aria-label="Expand task list to full screen"
+                    onClick={(event) =>
+                      openExpandedPane("tasks", event.currentTarget)
                     }
-                  />
+                  >
+                    Expand
+                  </button>
                 </div>
-                <section className="habit-grid" aria-label="Your habits">
-                  {(accountUser
-                    ? accountGarden.habits
-                    : guestGarden.habits
-                  ).map((habit) => (
-                    <HabitCard
-                      key={habit.id}
-                      habit={habit}
-                      growthTotal={
-                        (accountUser
-                          ? accountGarden.growthTotals
-                          : guestGarden.growthTotals)[habit.id] ?? 0
-                      }
-                      today={today}
-                      streak={calculateStreak(habit, today)}
-                      onToggleToday={() => handleToggleToday(habit.id)}
-                      onRename={(name) =>
+                <div className="task-list-scroll">
+                  {activeHabits.length === 0 ? (
+                    <EmptyState
+                      onPlantFirstHabit={focusHabitInput}
+                      onTryExamples={() =>
                         accountUser
-                          ? accountGarden.renameHabit(habit.id, name)
-                          : guestGarden.renameHabit(habit.id, name)
-                      }
-                      onDelete={() => handleDelete(habit.id, habit.name)}
-                      onSetGoalOutcome={(outcome, note) =>
-                        accountUser
-                          ? accountGarden.setGoalOutcome(
-                              habit.id,
-                              outcome,
-                              note,
-                            )
-                          : guestGarden.setGoalOutcome(
-                              habit.id,
-                              outcome,
-                              note,
-                            )
-                      }
-                      onReplant={(input) =>
-                        accountUser
-                          ? accountGarden.replantHabit(habit.id, input)
-                          : guestGarden.replantHabit(habit.id, input)
+                          ? void accountGarden.loadExamples()
+                          : guestGarden.loadExamples()
                       }
                     />
-                  ))}
-                </section>
-                <p className="sr-only" aria-live="polite" aria-atomic="true">
-                  {announcement}
-                </p>
-              </>
-            )}
+                  ) : (
+                    taskSections.map(({ id, title, items }) => {
+                      return (
+                        <section
+                          className="task-difficulty-section"
+                          aria-label={
+                            id === "savings"
+                              ? "Savings goals"
+                              : `${title} habits`
+                          }
+                          key={id}
+                        >
+                          <h3 className="task-difficulty-heading">
+                            {title}
+                            <span>{items.length}</span>
+                          </h3>
+                          {items.length === 0 ? (
+                            <p className="task-group-empty">
+                              {id === "savings"
+                                ? "No savings rose yet."
+                                : `No ${id} habits yet.`}
+                            </p>
+                          ) : (
+                            <div className="task-habit-list">
+                              {items.map((habit) => (
+                                <HabitCard
+                                  key={habit.id}
+                                  habit={habit}
+                                  growthTotal={growthTotals[habit.id] ?? 0}
+                                  today={today}
+                                  streak={calculateStreak(habit, today)}
+                                  onToggleToday={() =>
+                                    handleToggleToday(habit.id)
+                                  }
+                                  onRename={(name) =>
+                                    accountUser
+                                      ? accountGarden.renameHabit(
+                                          habit.id,
+                                          name,
+                                        )
+                                      : guestGarden.renameHabit(habit.id, name)
+                                  }
+                                  onDelete={() =>
+                                    handleDelete(habit.id, habit.name)
+                                  }
+                                  onSetGoalOutcome={(outcome, note) =>
+                                    accountUser
+                                      ? accountGarden.setGoalOutcome(
+                                          habit.id,
+                                          outcome,
+                                          note,
+                                        )
+                                      : guestGarden.setGoalOutcome(
+                                          habit.id,
+                                          outcome,
+                                          note,
+                                        )
+                                  }
+                                  onReplant={(input) =>
+                                    accountUser
+                                      ? accountGarden.replantHabit(
+                                          habit.id,
+                                          input,
+                                        )
+                                      : guestGarden.replantHabit(
+                                          habit.id,
+                                          input,
+                                        )
+                                  }
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </section>
+                      );
+                    })
+                  )}
+                </div>
+              </section>
+              <div className="dashboard-pane garden-pane">
+                <Garden
+                  habits={habits}
+                  growthTotals={growthTotals}
+                  today={today}
+                  onExpand={(trigger) =>
+                    openExpandedPane("garden", trigger)
+                  }
+                />
+                <WeeklySummary habits={activeHabits} today={today} />
+                <MilestoneSummary
+                  habits={activeHabits}
+                  growthTotals={growthTotals}
+                  today={today}
+                  onSeeAll={(trigger) => openExpandedPane("tasks", trigger)}
+                />
+              </div>
+            </div>
+            <p className="sr-only" aria-live="polite" aria-atomic="true">
+              {announcement}
+            </p>
           </main>
+          {expandedPane === "garden" && (
+            <ExpandedPaneDialog
+              title="Your garden"
+              openFullPageHref="/garden"
+              onClose={closeExpandedPane}
+            >
+              <div className="expanded-garden">
+                <Garden
+                  habits={habits}
+                  growthTotals={growthTotals}
+                  today={today}
+                  fullScreen
+                  onArchive={handleArchiveHabit}
+                  onRestore={handleRestoreHabit}
+                />
+              </div>
+            </ExpandedPaneDialog>
+          )}
+          {expandedPane === "tasks" && (
+            <ExpandedPaneDialog
+              title="All garden tasks"
+              openFullPageHref="/habits"
+              onClose={closeExpandedPane}
+            >
+              <ExpandedHabitTable
+                habits={activeHabits}
+                growthTotals={growthTotals}
+                today={today}
+                onToggleToday={handleToggleToday}
+                onRename={(habitId, name) =>
+                  accountUser
+                    ? accountGarden.renameHabit(habitId, name)
+                    : guestGarden.renameHabit(habitId, name)
+                }
+                onDelete={handleDelete}
+              />
+            </ExpandedPaneDialog>
+          )}
         </>
-      )}
+      ) : route}
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <RoutedApp />
+    </BrowserRouter>
   );
 }
