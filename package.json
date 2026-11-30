@@ -12,7 +12,8 @@
     "build": "tsc --noEmit && tsc -p server/tsconfig.json && vite build",
     "plants:build": "node scripts/build-plant-assets.mjs",
     "test": "vitest run",
-    "test:ui": "node scripts/ui-smoke.mjs"
+    "test:ui": "node scripts/ui-smoke.mjs",
+    "plants:photos": "tsx scripts/fetch-plant-photos.ts"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

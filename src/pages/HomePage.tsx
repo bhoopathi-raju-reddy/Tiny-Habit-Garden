@@ -17,6 +17,7 @@ import { GARDEN_RULES, PLANT_SPECIES } from "../logic/constants";
 import { getWeeklySummary } from "../logic/habits";
 import type { GardenHabit } from "../logic/types";
 import { IS_STATIC_MODE } from "../utils/buildMode";
+import { getPlantGalleryStage } from "../utils/plantPreview";
 
 type HomePageProps = {
   habits: GardenHabit[];
@@ -416,7 +417,7 @@ export default function HomePage({ habits, today }: HomePageProps) {
                   }}
                 >
                   <Plant
-                    stage="Seed"
+                    stage={getPlantGalleryStage(species.difficulty)}
                     species={species.id}
                     health="healthy"
                   />
@@ -571,6 +572,7 @@ export default function HomePage({ habits, today }: HomePageProps) {
         <PlantPreviewDialog
           speciesId={selectedSpecies}
           triggerRef={previewTrigger}
+          onSpeciesChange={setSelectedSpecies}
           onClose={closePlantPreview}
         />
       )}

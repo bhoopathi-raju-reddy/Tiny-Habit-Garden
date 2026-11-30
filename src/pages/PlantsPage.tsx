@@ -4,7 +4,8 @@ import PlantPreviewDialog from "../components/PlantPreviewDialog";
 import Plant from "../components/Plant";
 import { SITE_CONTENT } from "../content/siteContent";
 import { PLANT_SPECIES } from "../logic/constants";
-import type { GrowthStage, PlantSpeciesId } from "../logic/types";
+import type { PlantSpeciesId } from "../logic/types";
+import { getPlantGalleryStage } from "../utils/plantPreview";
 import SiteFooter from "../components/SiteFooter";
 
 type DifficultyFilter = "all" | "easy" | "medium" | "hard";
@@ -15,14 +16,6 @@ const FILTERS: { value: DifficultyFilter; label: string }[] = [
   { value: "medium", label: "Medium" },
   { value: "hard", label: "Hard" },
 ];
-
-function getGalleryStage(
-  difficulty: (typeof PLANT_SPECIES)[number]["difficulty"],
-): GrowthStage {
-  if (difficulty === "hard") return "Big tree";
-  if (difficulty === "medium") return "Small tree";
-  return "Bloom";
-}
 
 export default function PlantsPage() {
   const [filter, setFilter] = useState<DifficultyFilter>("all");
@@ -88,7 +81,7 @@ export default function PlantsPage() {
               >
                 <span className="plant-gallery-detail-art">
                   <Plant
-                    stage={getGalleryStage(species.difficulty)}
+                    stage={getPlantGalleryStage(species.difficulty)}
                     species={species.id}
                     health="healthy"
                   />
@@ -115,6 +108,7 @@ export default function PlantsPage() {
         <PlantPreviewDialog
           speciesId={selectedSpecies}
           triggerRef={previewTrigger}
+          onSpeciesChange={setSelectedSpecies}
           onClose={() => setSelectedSpecies(null)}
         />
       )}

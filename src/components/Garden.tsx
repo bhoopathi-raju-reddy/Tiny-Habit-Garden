@@ -1,4 +1,9 @@
-import { useState, type CSSProperties } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import { GARDEN_RULES, PLANT_SPECIES } from "../logic/constants";
 import {
   evaluateHabitStatus,
@@ -9,6 +14,12 @@ import {
 } from "../logic/gardenLogic";
 import { isPlantResting } from "../logic/habits";
 import { getGardenLayout } from "../logic/gardenLayout";
+import {
+  GARDEN_SCENE_HORIZON_RATIO,
+  getGardenHorizonY,
+  getGardenScenePosition,
+  getGardenSceneScale,
+} from "../utils/gardenSceneLayout";
 import type { GardenHabit } from "../logic/types";
 import type { HabitActionResult } from "../hooks/useHabits";
 import GardenExtrasDialog from "./GardenExtrasDialog";
@@ -40,7 +51,16 @@ function hashString(value: string): number {
   return hash;
 }
 
-function makeScenery(rowNumber: number, count: number, plantCount: number) {
+function makeScenery(
+  rowNumber: number,
+  count: number,
+  plantCount: number,
+  width: number,
+  height: number,
+) {
+  const scale = getGardenSceneScale(width, height);
+  const horizon = getGardenHorizonY(height);
+  const margin = Math.max(4, height * 0.015);
   return Array.from({ length: count }, (_, index) => {
     const seed = hashString(`${rowNumber}:${index}:garden`);
     const sceneryKind = ["grass", "pebble", "flower"][seed % 3];
@@ -57,23 +77,35 @@ function makeScenery(rowNumber: number, count: number, plantCount: number) {
         : sceneryKind === "flower" && plantCount < flowerThreshold
           ? "pebble"
           : sceneryKind;
+    const decorationHeight = (kind === "pebble" ? 5 : 13) * scale;
+    const groundStart = horizon + margin;
+    const groundEnd = Math.max(
+      groundStart,
+      height - margin - decorationHeight,
+    );
     return {
       id: `${rowNumber}-${index}`,
       kind,
-      left: seed % 100,
-      bottom: (seed >>> 4) % 18,
+      left:
+        Math.max(8, width * 0.015) +
+        ((seed % 997) / 997) *
+          Math.max(0, width - Math.max(8, width * 0.015) * 2),
+      top:
+        groundStart +
+        (((seed >>> 4) % 997) / 997) * (groundEnd - groundStart),
+      scale,
       visible,
     };
   });
 }
 
-function getPlantJitter(id: string): CSSProperties {
+function getPlantJitter(id: string, scale: number): CSSProperties {
   const maximum = GARDEN_RULES.gardenLayout.slotJitterPixels;
   const seed = hashString(id);
   return {
-    "--plant-jitter-x": `${(seed % (maximum * 2 + 1)) - maximum}px`,
-    "--plant-jitter-y": `${((seed >>> 4) % (maximum * 2 + 1)) - maximum}px`,
-    "--tooltip-offset": `${GARDEN_RULES.gardenLayout.tooltipOffsetPixels}px`,
+    "--plant-jitter-x": `${((seed % (maximum * 2 + 1)) - maximum) * scale}px`,
+    "--plant-jitter-y": `${(((seed >>> 4) % (maximum * 2 + 1)) - maximum) * scale}px`,
+    "--tooltip-offset": `${GARDEN_RULES.gardenLayout.tooltipOffsetPixels * scale}px`,
   } as CSSProperties;
 }
 
@@ -90,6 +122,8 @@ export default function Garden({
 }: GardenProps) {
   const [extrasOpen, setExtrasOpen] = useState(false);
   const [selectedHabitId, setSelectedHabitId] = useState<string | null>(null);
+  const sceneRef = useRef<HTMLDivElement>(null);
+  const [sceneSize, setSceneSize] = useState({ width: 0, height: 0 });
   const activeHabits = habits.filter(
     (habit) => evaluateHabitStatus(habit, today).status === "active",
   );
@@ -97,8 +131,56 @@ export default function Garden({
     (habit) => habit.id === selectedHabitId,
   );
   const layout = getGardenLayout(activeHabits);
+  const sceneWidth = sceneSize.width || 800;
+  const sceneHeight = sceneSize.height || 330;
+  const sceneScale = getGardenSceneScale(sceneWidth, sceneHeight);
 
-  function renderPlant(habit: GardenHabit) {
+  useEffect(() => {
+    const scene = sceneRef.current;
+    if (!scene || typeof ResizeObserver === "undefined") return;
+
+    const measureScene = () => {
+      const bounds = scene.getBoundingClientRect();
+      setSceneSize((current) =>
+        current.width === bounds.width && current.height === bounds.height
+          ? current
+          : { width: bounds.width, height: bounds.height },
+      );
+    };
+    const observer = new ResizeObserver(measureScene);
+    observer.observe(scene);
+    measureScene();
+    return () => observer.disconnect();
+  }, []);
+
+  function renderPlant(
+    habit: GardenHabit,
+    rowNumber: number,
+    slotIndex: number,
+    slotCount: number,
+  ) {
+    const position = getGardenScenePosition(
+      sceneWidth,
+      sceneHeight,
+      rowNumber,
+      slotIndex,
+      slotCount,
+    );
+    const artWidth = habit.kind === "savings" ? 80 : 64;
+    const baseOffset = habit.kind === "savings" ? 12 : 4;
+    const tooltipWidth = Math.min(220, sceneWidth * 0.8);
+    const tooltipAlignment =
+      position.x < tooltipWidth / 2 + 8
+        ? "garden-plant-tooltip-left"
+        : position.x > sceneWidth - tooltipWidth / 2 - 8
+          ? "garden-plant-tooltip-right"
+          : "garden-plant-tooltip-center";
+    const tooltipPlacement =
+      position.y <
+      getGardenHorizonY(sceneHeight) +
+        (sceneHeight - getGardenHorizonY(sceneHeight)) * 0.48
+        ? "garden-plant-tooltip-below"
+        : "garden-plant-tooltip-above";
     const stage = getGrowthStage(
       {
         ...habit,
@@ -123,7 +205,13 @@ export default function Garden({
         className="garden-plant"
         key={habit.id}
         type="button"
-        style={getPlantJitter(habit.id)}
+        style={{
+          ...getPlantJitter(habit.id, position.scale),
+          left: `${position.x}px`,
+          top: 0,
+          width: `${artWidth * position.scale}px`,
+          "--plant-foot-offset": `${baseOffset * position.scale}px`,
+        } as CSSProperties}
         aria-label={
           habit.kind === "savings"
             ? `${habit.name}, savings rose. ${milestone}`
@@ -156,7 +244,10 @@ export default function Garden({
           />
         )}
         <span className="garden-plant-name">{habit.name}</span>
-        <span className="garden-plant-tooltip" aria-hidden="true">
+        <span
+          className={`garden-plant-tooltip ${tooltipAlignment} ${tooltipPlacement}`}
+          aria-hidden="true"
+        >
           <strong>{habit.name}</strong>
           <span>
             {habit.kind === "savings" ? milestone : `${health} · ${milestone}`}
@@ -190,74 +281,102 @@ export default function Garden({
           )}
         </div>
       </div>
-      <div className="garden-scene" data-plant-count={activeHabits.length}>
+      <div
+        className="garden-scene"
+        data-plant-count={activeHabits.length}
+        data-layout-ready={sceneSize.width > 0}
+        ref={sceneRef}
+        style={{
+          "--garden-horizon":
+            sceneSize.width > 0
+              ? `${getGardenHorizonY(sceneHeight)}px`
+              : `${GARDEN_SCENE_HORIZON_RATIO * 100}%`,
+          "--garden-scene-scale": sceneScale,
+        } as CSSProperties}
+      >
         <div className="garden-sky" aria-hidden="true">
           <span className="garden-cloud garden-cloud-one" />
           <span className="garden-cloud garden-cloud-two" />
         </div>
-        <div className="garden-bed">
-          <div className="garden-rows">
-            {layout.rows.map((row) => {
-              const rowStyle = {
-                "--garden-scale": row.scale,
-                "--garden-slot-count": row.slotCount,
-                "--garden-overlap": `${row.overlap}px`,
-                zIndex: 8 - row.rowNumber,
-              } as CSSProperties;
-
-              return (
-                <div
-                  className="garden-row"
-                  key={row.rowNumber}
-                  style={rowStyle}
-                  aria-label={`Garden row ${row.rowNumber}`}
-                >
-                  <div className="garden-row-scenery" aria-hidden="true">
-                    {makeScenery(
-                      row.rowNumber,
-                      row.sceneryCount,
-                      activeHabits.length,
-                    ).map(
-                      (decoration) => decoration.visible && (
-                        <span
-                          className={`garden-decoration garden-decoration-${decoration.kind}`}
-                          key={decoration.id}
-                          style={{
-                            left: `${decoration.left}%`,
-                            bottom: `${decoration.bottom}px`,
-                          }}
-                        />
-                      ),
-                    )}
-                  </div>
-                  <div className="garden-row-plants">
-                    {row.slots.map(({ slotIndex, habit }) => {
-                      if (!habit) {
-                        return (
-                          <span
-                            className="garden-empty-slot"
-                            key={`empty-${row.rowNumber}-${slotIndex}`}
-                            aria-hidden="true"
-                          />
-                        );
-                      }
-                      return renderPlant(habit);
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-            {layout.overflow.length > 0 && (
-              <div className="garden-overflow-row">
-                <p>
-                  A few older plants are growing beyond the usual rows. Their
-                  places are still safe.
-                </p>
-                <div>{layout.overflow.map(renderPlant)}</div>
-              </div>
-            )}
-          </div>
+        <div className="garden-ground" aria-hidden="true" />
+        <div className="garden-scenery" aria-hidden="true">
+          {layout.rows.flatMap((row) =>
+            makeScenery(
+              row.rowNumber,
+              row.sceneryCount,
+              activeHabits.length,
+              sceneWidth,
+              sceneHeight,
+            )
+              .filter((decoration) => decoration.visible)
+              .map((decoration) => (
+                <span
+                  className={`garden-decoration garden-decoration-${decoration.kind}`}
+                  key={decoration.id}
+                  style={{
+                    left: `${decoration.left}px`,
+                    top: `${decoration.top}px`,
+                    "--garden-decoration-scale": decoration.scale,
+                  } as CSSProperties}
+                />
+              )),
+          )}
         </div>
+        <div className="garden-rows">
+          {layout.rows.map((row) => {
+            const overflowItems =
+              row.rowNumber === 1 ? layout.overflow : [];
+            const displayedPlants = [
+              ...row.slots.flatMap(({ habit }, index) =>
+                habit ? [{ habit, slotIndex: index }] : [],
+              ),
+              ...overflowItems.map((habit, index) => ({
+                habit,
+                slotIndex: row.slotsPerRow + index,
+              })),
+            ];
+            const displaySlotCount = overflowItems.length
+              ? row.slotsPerRow + overflowItems.length
+              : row.slotsPerRow;
+            const rowPosition = getGardenScenePosition(
+              sceneWidth,
+              sceneHeight,
+              row.rowNumber,
+              0,
+              displaySlotCount,
+            );
+
+            return (
+              <div
+                className="garden-row"
+                key={row.rowNumber}
+                style={{
+                  top: `${rowPosition.y}px`,
+                  zIndex: 8 - row.rowNumber,
+                }}
+                role="group"
+                aria-label={`Garden row ${row.rowNumber}`}
+              >
+                <div className="garden-row-plants">
+                  {displayedPlants.map(({ habit, slotIndex }) =>
+                    renderPlant(
+                      habit,
+                      row.rowNumber,
+                      slotIndex,
+                      displaySlotCount,
+                    ),
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {layout.overflow.length > 0 && (
+          <p className="garden-overflow-note" role="status">
+            A few older plants are growing beyond the usual rows. Their places
+            are still safe.
+          </p>
+        )}
         {activeHabits.length === 0 && (
           <div className="garden-empty-message" role="status">
             <p>Your garden is waiting for its first plant</p>

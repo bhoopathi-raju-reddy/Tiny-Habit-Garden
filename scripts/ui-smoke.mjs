@@ -38,6 +38,63 @@ try {
       path: path.join(screenshotDirectory, name),
       fullPage,
     });
+  const watchPage = (target) => {
+    target.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    target.on("pageerror", (error) => errors.push(error.message));
+    target.on("response", (response) => {
+      if (response.status() >= 400) {
+        failedResponses.push(`${response.status()} ${response.url()}`);
+      }
+    });
+  };
+  const createSeededContext = async (count, width, height) => {
+    const seededContext = await browser.newContext({
+      viewport: { width, height },
+    });
+    await seededContext.addInitScript((habitCount) => {
+      localStorage.clear();
+      const now = new Date();
+      const today = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0"),
+      ].join("-");
+      const habits = Array.from({ length: habitCount }, (_, index) => ({
+        id: `layout-habit-${index}`,
+        name: `Garden plant ${index + 1}`,
+        createdAt: now.toISOString(),
+        completions: [],
+        kind: "habit",
+        dailyAmount: 10,
+        slotIndex: index,
+        archivedAt: null,
+        growthTotal: 0,
+        difficulty: "easy",
+        durationType: "ongoing",
+        startDate: today,
+        endDate: null,
+        plantSpecies: "tulsi",
+        status: "active",
+        goalText: null,
+        goalNote: null,
+        goalOutcome: null,
+        goalOutcomeNote: null,
+        completionNotes: {},
+      }));
+      localStorage.setItem(
+        "tiny-habit-garden:guest:v2",
+        JSON.stringify({
+          habits,
+          growthTotals: Object.fromEntries(
+            habits.map((habit) => [habit.id, 0]),
+          ),
+        }),
+      );
+    }, count);
+    return seededContext;
+  };
 
   await page.goto(route("app"));
   await page.getByRole("heading", { name: "Your tiny habits" }).waitFor();
@@ -45,6 +102,9 @@ try {
   assert.equal(await page.locator(".garden-scene").getAttribute("data-plant-count"), "0");
   assert.equal(await page.locator(".garden-decoration-flower").count(), 0);
   await save("empty-garden-dashboard.png", true);
+  await page.locator(".garden-pane").screenshot({
+    path: path.join(screenshotDirectory, "garden-compact-0-plants.png"),
+  });
 
   await page.getByRole("button", { name: "Expand task list to full screen" }).click();
   await page.getByRole("dialog").getByRole("status").waitFor();
@@ -209,6 +269,215 @@ try {
   assert.equal(keyboardFocus.focusVisible, true);
   assert.equal(keyboardFocus.outline, "solid");
   await save("keyboard-navigation.png");
+
+  for (const count of [7, 60]) {
+    const seededContext = await createSeededContext(count, 1366, 900);
+    const seededPage = await seededContext.newPage();
+    watchPage(seededPage);
+    await seededPage.goto(route("app"));
+    const scene = seededPage.locator(
+      `.garden-scene[data-plant-count="${count}"]`,
+    );
+    await scene.waitFor();
+    await seededPage.waitForFunction(
+      (expectedCount) => {
+        const element = document.querySelector(".garden-scene");
+        return (
+          element?.getAttribute("data-plant-count") ===
+            String(expectedCount) &&
+          element?.getAttribute("data-layout-ready") === "true"
+        );
+      },
+      count,
+    );
+    const positionCheck = await scene.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const horizon = bounds.top + bounds.height * 0.38;
+      const positions = [
+        ...element.querySelectorAll(".garden-plant, .garden-decoration"),
+      ].map((item) => item.getBoundingClientRect().top);
+      return {
+        horizon,
+        positions,
+      };
+    });
+    assert.ok(
+      positionCheck.positions.every((top) => top > positionCheck.horizon),
+      `Plants or ground scenery crossed the horizon with ${count} plants`,
+    );
+    await seededPage.locator(".garden-pane").screenshot({
+      path: path.join(screenshotDirectory, `garden-compact-${count}-plants.png`),
+    });
+
+    if (count === 60) {
+      for (const viewport of [
+        { width: 1366, height: 650 },
+        { width: 1920, height: 1080 },
+      ]) {
+        await seededPage.setViewportSize(viewport);
+        await seededPage.getByRole("button", {
+          name: "Expand garden to full screen",
+        }).click();
+        const dialog = seededPage.locator(".expanded-pane-dialog");
+        await dialog.waitFor();
+        const expandedScene = dialog.locator(".garden-scene");
+        await expandedScene.waitFor();
+        const expandedPositions = await expandedScene.evaluate((element) => {
+          const bounds = element.getBoundingClientRect();
+          const horizon = bounds.top + bounds.height * 0.38;
+          return [
+            ...element.querySelectorAll(".garden-plant, .garden-decoration"),
+          ].map((item) => item.getBoundingClientRect().top - horizon);
+        });
+        assert.ok(
+          expandedPositions.every((offset) => offset > 0),
+          `Expanded garden crossed the horizon at ${viewport.width}x${viewport.height}`,
+        );
+        await dialog.screenshot({
+          path: path.join(
+            screenshotDirectory,
+            `expanded-garden-${viewport.width}x${viewport.height}.png`,
+          ),
+        });
+        await dialog.getByRole("button", { name: "Close" }).click();
+      }
+    }
+    await seededContext.close();
+  }
+
+  const galleryContext = await browser.newContext({
+    viewport: { width: 1200, height: 900 },
+  });
+  const galleryPage = await galleryContext.newPage();
+  watchPage(galleryPage);
+  await galleryPage.goto(route("plants"));
+  await galleryPage.locator(".plant-gallery-full").waitFor();
+  await galleryPage.screenshot({
+    path: path.join(screenshotDirectory, "plant-gallery.png"),
+    fullPage: true,
+  });
+  const photoPaths = [
+    "tulsi",
+    "marigold",
+    "succulent",
+    "daisy",
+    "chilli-plant",
+    "rose-bush",
+    "hibiscus",
+    "jasmine",
+    "lemon-tree",
+    "mango",
+    "neem",
+    "banyan",
+    "coconut-palm",
+  ];
+  const loadedPhotos = await galleryPage.evaluate(
+    async ({ basePath, names }) =>
+      Promise.all(
+        names.map(
+          (name) =>
+            new Promise((resolve) => {
+              const image = new Image();
+              image.onload = () =>
+                resolve({
+                  name,
+                  loaded: true,
+                  width: image.naturalWidth,
+                  height: image.naturalHeight,
+                });
+              image.onerror = () => resolve({ name, loaded: false });
+              image.src = `${basePath}plants/photos/${name}.webp`;
+            }),
+        ),
+      ),
+    { basePath: baseUrl.pathname, names: photoPaths },
+  );
+  assert.ok(
+    loadedPhotos.every((photo) => photo.loaded && photo.width > 0),
+    "Every local plant photo should load under the static base path",
+  );
+
+  const previewCases = [
+    { species: "Tulsi", commonName: "Tulsi", difficulty: "easy" },
+    { species: "Rose bush", commonName: "Rose", difficulty: "medium" },
+    { species: "Mango", commonName: "Mango", difficulty: "hard" },
+  ];
+  for (const preview of previewCases) {
+    await galleryPage
+      .getByRole("button", {
+        name: `Preview ${preview.species} growth stages`,
+      })
+      .click();
+    const plantDialog = galleryPage.getByRole("dialog");
+    await plantDialog
+      .getByRole("heading", { name: preview.commonName })
+      .waitFor();
+    assert.equal(
+      await plantDialog.locator(".plant-preview-difficulty span").textContent(),
+      preview.difficulty,
+    );
+    await plantDialog.getByRole("heading", { name: "Did you know?" }).waitFor();
+    await plantDialog.getByRole("heading", { name: "Care and growing" }).waitFor();
+    await plantDialog.getByRole("heading", { name: "Growth stages" }).waitFor();
+    assert.ok((await plantDialog.locator(".plant-preview-stages article").count()) >= 4);
+    const image = plantDialog.locator(".plant-preview-photo img");
+    await image.waitFor();
+    await image.evaluate((element) => element.decode());
+    assert.ok(
+      await image.evaluate(
+        (element) =>
+          element.complete &&
+          element.naturalWidth > 0 &&
+          element.loading === "lazy" &&
+          element.alt.length > 0,
+      ),
+    );
+    await plantDialog.screenshot({
+      path: path.join(
+        screenshotDirectory,
+        `plant-preview-${preview.difficulty}.png`,
+      ),
+    });
+    await galleryPage.keyboard.press("Escape");
+  }
+
+  const tulsiTrigger = galleryPage.getByRole("button", {
+    name: "Preview Tulsi growth stages",
+  });
+  await tulsiTrigger.click();
+  let previewDialog = galleryPage.getByRole("dialog");
+  await previewDialog.getByRole("heading", { name: "Tulsi" }).waitFor();
+  assert.equal(await previewDialog.getAttribute("aria-labelledby"), "plant-preview-title");
+  assert.equal(await previewDialog.getAttribute("aria-describedby"), "plant-preview-description");
+  await previewDialog.getByRole("button", { name: "Next plant: Marigold" }).click();
+  await previewDialog.getByRole("heading", { name: "Marigold" }).waitFor();
+  await galleryPage.keyboard.press("ArrowRight");
+  await previewDialog.getByRole("heading", { name: "Succulent" }).waitFor();
+  await galleryPage.keyboard.press("ArrowLeft");
+  await previewDialog.getByRole("heading", { name: "Marigold" }).waitFor();
+  await galleryPage.keyboard.press("Escape");
+  assert.equal(
+    await galleryPage.evaluate(
+      () => document.activeElement?.getAttribute("aria-label"),
+    ),
+    "Preview Tulsi growth stages",
+  );
+  await galleryContext.close();
+
+  const fallbackContext = await browser.newContext({
+    viewport: { width: 1100, height: 900 },
+  });
+  const fallbackPage = await fallbackContext.newPage();
+  await fallbackPage.route("**/plants/photos/tulsi.webp", (route) =>
+    route.fulfill({ status: 404, body: "not found" }),
+  );
+  await fallbackPage.goto(route("plants"));
+  await fallbackPage
+    .getByRole("button", { name: "Preview Tulsi growth stages" })
+    .click();
+  await fallbackPage.locator(".plant-preview-photo-fallback").waitFor();
+  assert.equal(await fallbackPage.locator(".plant-preview-photo img").count(), 0);
+  await fallbackContext.close();
 
   assert.deepEqual(errors, [], `Browser console errors: ${errors.join("; ")}`);
   assert.deepEqual(
