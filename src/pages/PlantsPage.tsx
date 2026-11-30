@@ -1,12 +1,11 @@
 import { useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "../components/TransitionLink";
 import PlantPreviewDialog from "../components/PlantPreviewDialog";
 import Plant from "../components/Plant";
 import { SITE_CONTENT } from "../content/siteContent";
 import { PLANT_SPECIES } from "../logic/constants";
 import type { PlantSpeciesId } from "../logic/types";
 import { getPlantGalleryStage } from "../utils/plantPreview";
-import SiteFooter from "../components/SiteFooter";
 
 type DifficultyFilter = "all" | "easy" | "medium" | "hard";
 
@@ -103,7 +102,6 @@ export default function PlantsPage() {
           </p>
         </section>
       </main>
-      <SiteFooter />
       {selectedSpecies && (
         <PlantPreviewDialog
           speciesId={selectedSpecies}

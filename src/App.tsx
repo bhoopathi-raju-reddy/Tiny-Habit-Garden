@@ -4,7 +4,6 @@ import {
   HashRouter,
   Navigate,
   useLocation,
-  useNavigate,
   useRoutes,
 } from "react-router-dom";
 import AccountPanel, { type AccountPage } from "./components/AccountPanel";
@@ -29,6 +28,8 @@ import { useTimeOfDay } from "./hooks/useTimeOfDay";
 import SiteNavigation, {
   DashboardPagesMenu,
 } from "./components/SiteNavigation";
+import SiteFooter from "./components/SiteFooter";
+import { usePageTransitionNavigate } from "./components/TransitionLink";
 import RouteEffects from "./components/RouteEffects";
 import NotFoundPage from "./pages/NotFoundPage";
 import GardenPage from "./pages/GardenPage";
@@ -79,8 +80,11 @@ function RoutedApp() {
   const today = useToday();
   const timeOfDay = useTimeOfDay();
   const location = useLocation();
-  const routerNavigate = useNavigate();
+  const routerNavigate = usePageTransitionNavigate();
   const isDashboardPage = location.pathname === "/app";
+  const hasSiteFooter = ["/", "/how-it-works", "/about", "/plants"].includes(
+    location.pathname,
+  );
   const guestGarden = useHabits();
   const accountGarden = useAccountHabits(accountUser?.id ?? null);
   const habits = accountUser ? accountGarden.habits : guestGarden.habits;
@@ -717,7 +721,15 @@ function RoutedApp() {
             </ExpandedPaneDialog>
           )}
         </>
-      ) : route}
+      ) : (
+        <>
+          {route}
+          {hasSiteFooter && <SiteFooter />}
+        </>
+      )}
+      <div className="garden-transition-overlay" aria-hidden="true">
+        <span className="garden-transition-sprout" />
+      </div>
     </div>
   );
 }

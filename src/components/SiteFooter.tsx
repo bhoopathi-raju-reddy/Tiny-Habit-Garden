@@ -1,5 +1,5 @@
-import { Link } from "react-router-dom";
 import { SITE_CONTENT } from "../content/siteContent";
+import { TransitionLink as Link } from "./TransitionLink";
 
 export default function SiteFooter() {
   return (

@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "../components/TransitionLink";
 import { SITE_CONTENT } from "../content/siteContent";
 import {
   buildGrowthTimelineCopy,
@@ -6,7 +6,6 @@ import {
   getPageRuleNumbers,
 } from "../content/ruleCopy";
 import { GARDEN_RULES } from "../logic/constants";
-import SiteFooter from "../components/SiteFooter";
 import { IS_STATIC_MODE } from "../utils/buildMode";
 
 function getSectionDetails(id: string): string[] {
@@ -124,7 +123,6 @@ export default function HowItWorksPage() {
           })}
         </div>
       </main>
-      <SiteFooter />
     </>
   );
 }

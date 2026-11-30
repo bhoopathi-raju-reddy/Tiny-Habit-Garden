@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "./TransitionLink";
 
 type ExpandedPaneDialogProps = {
   title: string;

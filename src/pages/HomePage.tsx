@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "../components/TransitionLink";
 import BackToTop from "../components/BackToTop";
 import PlantPreviewDialog from "../components/PlantPreviewDialog";
 import Plant from "../components/Plant";
 import RevealOnScroll from "../components/RevealOnScroll";
-import SiteFooter from "../components/SiteFooter";
 import SavingsRose from "../components/SavingsRose";
 import { SITE_CONTENT } from "../content/siteContent";
 import {
@@ -566,7 +565,6 @@ export default function HomePage({ habits, today }: HomePageProps) {
           <MoreInfo to="/how-it-works" />
         </section>
       </main>
-      <SiteFooter />
       <BackToTop />
       {selectedSpecies && (
         <PlantPreviewDialog

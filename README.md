@@ -156,6 +156,21 @@ verification and reset flows, session expiry and revocation, rate limits,
 authentication responses, habit ownership, and guest import behavior. There
 is no separate lint script configured.
 
+## Page transitions
+
+Route transitions are configured in
+[`src/config/pageTransitions.ts`](./src/config/pageTransitions.ts). The default
+page effect is a 250 ms, 10 px fade-and-rise with ease-out timing. The optional
+Home-to-dashboard garden wash is enabled by default and lasts 400 ms. Set
+`enabled` or `homeToDashboard.enabled` to `false` to disable either effect.
+
+Supported browsers use the native View Transitions API on the page-content
+region; browsers without it use a CSS enter animation. Navigation remains
+immediate if the native transition fails or reaches the 500 ms safety limit.
+The persistent header and footer are outside the animated region. Same-page
+hash changes, the first page load, and reduced-motion preferences skip route
+animations.
+
 ## Garden rows and savings
 
 The garden has seven configured visual rows: a one-slot savings rose at the

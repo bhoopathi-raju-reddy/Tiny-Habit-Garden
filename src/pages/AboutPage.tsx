@@ -1,6 +1,5 @@
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "../components/TransitionLink";
 import { SITE_CONTENT } from "../content/siteContent";
-import SiteFooter from "../components/SiteFooter";
 import { IS_STATIC_MODE } from "../utils/buildMode";
 
 export default function AboutPage() {
@@ -75,7 +74,6 @@ export default function AboutPage() {
           </article>
         </section>
       </main>
-      <SiteFooter />
     </>
   );
 }

@@ -478,7 +478,100 @@ try {
   await fallbackPage.locator(".plant-preview-photo-fallback").waitFor();
   assert.equal(await fallbackPage.locator(".plant-preview-photo img").count(), 0);
   await fallbackContext.close();
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto(baseUrl.href);
+  await page.reload();
+  const waitForRoute = async (pathname) => {
+    await page.waitForFunction(
+      (hash) => window.location.hash === hash,
+      `#/${pathname.replace(/^\/+/, "")}`,
+    );
+    await page.locator("#page-title").waitFor();
+  };
+  const waitForVisiblePage = async () => {
+    await page.waitForFunction(() => {
+      const content = document.querySelector("#page-content");
+      const overlay = document.querySelector(".garden-transition-overlay");
+      return (
+        content &&
+        Number(getComputedStyle(content).opacity) >= 0.99 &&
+        getComputedStyle(content).transform === "none" &&
+        !content.hasAttribute("data-transition-active") &&
+        overlay &&
+        getComputedStyle(overlay).display === "none"
+      );
+    });
+  };
+  const mainNavigationLink = (name) =>
+    page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name, exact: true });
 
+  await page.getByRole("link", { name: "Quick Dashboard", exact: true }).first().click();
+  await waitForRoute("app");
+  await page.waitForTimeout(120);
+  await save("page-transition-midway.png");
+  await page.getByRole("heading", { name: "Your tiny habits" }).waitFor();
+  await page.locator(".dashboard-pages-menu > summary").click();
+  await mainNavigationLink("Garden").click();
+  await waitForRoute("garden");
+  await mainNavigationLink("Habits").click();
+  await waitForRoute("habits");
+  await mainNavigationLink("Plants").click();
+  await waitForRoute("plants");
+  await mainNavigationLink("How it works").click();
+  await waitForRoute("how-it-works");
+  await waitForVisiblePage();
+
+  await page.goto(baseUrl.href);
+  await page.reload();
+  const tabToText = async (text, direction = "Tab") => {
+    for (let index = 0; index < 32; index += 1) {
+      await page.keyboard.press(direction);
+      const activeText = await page.evaluate(() =>
+        (document.activeElement?.textContent ?? "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      );
+      if (activeText === text) return;
+    }
+    throw new Error(`Could not reach "${text}" by keyboard.`);
+  };
+  await tabToText("Quick Dashboard");
+  await page.keyboard.press("Enter");
+  await waitForRoute("app");
+  await tabToText("Pages", "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await tabToText("Garden");
+  await page.keyboard.press("Enter");
+  await waitForRoute("garden");
+  await tabToText("Habits", "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await waitForRoute("habits");
+  await tabToText("Plants", "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await waitForRoute("plants");
+  await tabToText("How it works", "Shift+Tab");
+  await page.keyboard.press("Enter");
+  await waitForRoute("how-it-works");
+  await waitForVisiblePage();
+
+  await page.addInitScript(() => {
+    Object.defineProperty(document, "startViewTransition", {
+      configurable: true,
+      value: undefined,
+    });
+  });
+  await page.goto(baseUrl.href);
+  await page.reload();
+  await page.getByRole("link", { name: "Quick Dashboard", exact: true }).first().click();
+  await waitForRoute("app");
+  await page.waitForFunction(() =>
+    document
+      .querySelector("#page-content")
+      ?.hasAttribute("data-transition-fallback"),
+  );
+  await waitForVisiblePage();
   assert.deepEqual(errors, [], `Browser console errors: ${errors.join("; ")}`);
   assert.deepEqual(
     failedResponses,

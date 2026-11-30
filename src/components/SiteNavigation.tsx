@@ -1,6 +1,10 @@
 import type { ReactNode } from "react";
-import { Link, NavLink, useLocation } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { SITE_CONTENT } from "../content/siteContent";
+import {
+  TransitionLink as Link,
+  TransitionNavLink as NavLink,
+} from "./TransitionLink";
 
 type NavigationProps = {
   accountControl: ReactNode;

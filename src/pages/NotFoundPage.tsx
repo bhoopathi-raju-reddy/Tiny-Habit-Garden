@@ -1,4 +1,4 @@
-import { Link } from "react-router-dom";
+import { TransitionLink as Link } from "../components/TransitionLink";
 
 export default function NotFoundPage() {
   return (

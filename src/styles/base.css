@@ -23,6 +23,8 @@
   --shadow-card: 0 12px 30px rgb(75 63 44 / 8%);
   --radius-card: 22px;
   --radius-control: 14px;
+  --page-transition-active-duration: var(--page-transition-duration);
+  --page-transition-active-easing: var(--page-transition-easing);
 }
 
 * {
@@ -85,6 +87,138 @@ h1:focus-visible {
 
 #root {
   min-height: 100vh;
+}
+
+#page-content {
+  view-transition-name: page-content;
+}
+
+#page-content[data-transition-active] {
+  overflow: hidden;
+}
+
+#page-content[data-transition-fallback] {
+  animation: page-content-enter var(--page-transition-duration)
+    var(--page-transition-easing) both;
+}
+
+html[data-garden-transition-active] {
+  --page-transition-active-duration: var(--garden-transition-duration);
+  --page-transition-active-easing: var(--garden-transition-easing);
+}
+
+html[data-garden-transition-active] #page-content[data-transition-fallback] {
+  animation-duration: var(--garden-transition-duration);
+  animation-timing-function: var(--garden-transition-easing);
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+
+::view-transition-group(page-content) {
+  animation-duration: var(--page-transition-active-duration);
+  animation-timing-function: var(--page-transition-active-easing);
+}
+
+::view-transition-old(page-content) {
+  animation: page-content-exit var(--page-transition-active-duration)
+    var(--page-transition-active-easing) both;
+}
+
+::view-transition-new(page-content) {
+  animation: page-content-enter var(--page-transition-active-duration)
+    var(--page-transition-active-easing) both;
+}
+
+.garden-transition-overlay {
+  position: fixed;
+  z-index: 40;
+  inset: 76px 0 0;
+  display: none;
+  place-items: center;
+  pointer-events: none;
+  background: linear-gradient(
+    145deg,
+    var(--garden-transition-gradient-start),
+    var(--garden-transition-gradient-end)
+  );
+}
+
+html[data-garden-transition-active] .garden-transition-overlay {
+  display: grid;
+  animation: garden-transition-wash var(--garden-transition-duration)
+    var(--garden-transition-easing) both;
+}
+
+.garden-transition-sprout {
+  width: 8px;
+  height: 8px;
+  transform: scale(2.5);
+  background: #315d3c;
+  box-shadow:
+    -8px -8px 0 #6f9b58,
+    0 -8px 0 #6f9b58,
+    8px -8px 0 #6f9b58,
+    0 8px 0 #75563e,
+    0 16px 0 #75563e;
+  animation: garden-sprout-pop var(--garden-transition-duration)
+    var(--garden-transition-easing) both;
+}
+
+@keyframes page-content-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--page-transition-distance));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes page-content-exit {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes garden-transition-wash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  35%,
+  70% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes garden-sprout-pop {
+  0%,
+  100% {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+  35%,
+  70% {
+    opacity: 1;
+    transform: scale(2.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(page-content),
+  ::view-transition-old(page-content),
+  ::view-transition-new(page-content),
+  .garden-transition-overlay,
+  .garden-transition-sprout {
+    animation: none !important;
+  }
 }
 
 .accounts-coming-soon {

@@ -5,6 +5,9 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import "./styles/base.css";
 import "./styles/app.css";
 import "./styles/pages.css";
+import { applyPageTransitionCssVariables } from "./config/pageTransitions";
+
+applyPageTransitionCssVariables(document.documentElement.style);
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
