@@ -6,7 +6,9 @@ import {
 } from "../logic/habits";
 import {
   evaluateHabitStatus,
+  getFirstAvailableSlot,
   getDefaultSpecies,
+  getHabitCapacityError,
   validateDifficultyRules,
 } from "../logic/gardenLogic";
 import { GARDEN_RULES } from "../logic/constants";
@@ -39,13 +41,20 @@ type HabitState = {
   storageIssue: StorageIssue | null;
 };
 
-function createHabit(input: GardenHabitInput): GardenHabit {
+function createHabit(
+  input: GardenHabitInput,
+  slotIndex: number,
+): GardenHabit {
   const createdAt = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
     ...input,
     createdAt,
     completions: [],
+    kind: input.kind ?? "habit",
+    dailyAmount: input.dailyAmount ?? GARDEN_RULES.savings.defaultDailyAmount,
+    slotIndex,
+    archivedAt: null,
     growthTotal: 0,
     status: "active",
     goalOutcome: input.difficulty === "hard" ? "pending" : null,
@@ -63,11 +72,26 @@ function createEasyInput(name: string): GardenHabitInput {
     endDate: null,
     plantSpecies: getDefaultSpecies("easy"),
     goalText: null,
+    goalNote: null,
   };
 }
 
 function duplicateNameWarning(name: string): string | undefined {
   return `You already have a habit called “${name}”. This one is added too.`;
+}
+
+function refreshHabitStatus(habit: GardenHabit, today: string): GardenHabit {
+  const lifecycle = evaluateHabitStatus(habit, today);
+  return {
+    ...habit,
+    status: lifecycle.status,
+    goalOutcome: lifecycle.goalOutcome,
+    slotIndex: lifecycle.status === "active" ? habit.slotIndex : null,
+  };
+}
+
+function refreshGarden(habits: GardenHabit[], today: string): GardenHabit[] {
+  return habits.map((habit) => refreshHabitStatus(habit, today));
 }
 
 export function useHabits() {
@@ -110,18 +134,50 @@ export function useHabits() {
       ...input,
       name: nameValidation.value,
       goalText: input.goalText?.trim() || null,
+      goalNote: input.goalNote?.trim() || null,
     };
+    if (
+      normalizedInput.kind === "savings" &&
+      (!Number.isInteger(normalizedInput.dailyAmount) ||
+        (normalizedInput.dailyAmount ?? 0) <
+          GARDEN_RULES.savings.minimumDailyAmount ||
+        (normalizedInput.dailyAmount ?? 0) >
+          GARDEN_RULES.savings.maximumDailyAmount)
+    ) {
+      return {
+        error: `Choose a whole daily amount from ₹${GARDEN_RULES.savings.minimumDailyAmount} to ₹${GARDEN_RULES.savings.maximumDailyAmount}.`,
+      };
+    }
     const ruleError = validateDifficultyRules(normalizedInput);
     if (ruleError) return { error: ruleError };
+
+    const today = getTodayString();
+    const refreshedHabits = refreshGarden(habits, today);
+    const capacityError = getHabitCapacityError(
+      refreshedHabits,
+      normalizedInput.kind ?? "habit",
+      normalizedInput.difficulty,
+    );
+    if (capacityError) return { error: capacityError };
+    const slotIndex = getFirstAvailableSlot(
+      refreshedHabits,
+      normalizedInput.kind ?? "habit",
+      normalizedInput.difficulty,
+    );
+    if (slotIndex === null) {
+      return {
+        error: `Your ${normalizedInput.difficulty} rows are full. Finish or archive a plant to make room.`,
+      };
+    }
 
     const duplicate = habits.some(
       (habit) =>
         habit.name.toLowerCase() === nameValidation.value.toLowerCase(),
     );
-    const newHabit = createHabit(normalizedInput);
+    const newHabit = createHabit(normalizedInput, slotIndex);
     setState((current) => ({
       ...current,
-      habits: [...current.habits, newHabit],
+      habits: [...refreshGarden(current.habits, today), newHabit],
       growthTotals: { ...current.growthTotals, [newHabit.id]: 0 },
     }));
 
@@ -219,6 +275,7 @@ export function useHabits() {
           ? {
               ...item,
               status: outcome === "reached" ? "completed" : "withered",
+              slotIndex: null,
               goalOutcome: outcome,
               goalOutcomeNote: trimmedNote || null,
             }
@@ -245,23 +302,44 @@ export function useHabits() {
       ...input,
       name: nameValidation.value,
       goalText: input.goalText?.trim() || null,
+      goalNote: input.goalNote?.trim() || null,
     };
     const ruleError = validateDifficultyRules(normalizedInput);
     if (ruleError) return { error: ruleError };
+
+    const today = getTodayString();
+    const refreshedHabits = refreshGarden(habits, today);
+    const capacityError = getHabitCapacityError(
+      refreshedHabits,
+      "habit",
+      normalizedInput.difficulty,
+    );
+    if (capacityError) return { error: capacityError };
+    const slotIndex = getFirstAvailableSlot(
+      refreshedHabits,
+      "habit",
+      normalizedInput.difficulty,
+    );
+    if (slotIndex === null) {
+      return {
+        error: `Your ${normalizedInput.difficulty} rows are full. Finish or archive a plant to make room.`,
+      };
+    }
 
     const duplicate = habits.some(
       (habit) =>
         habit.name.toLowerCase() === nameValidation.value.toLowerCase(),
     );
-    const newHabit = createHabit(normalizedInput);
+    const newHabit = createHabit(normalizedInput, slotIndex);
     setState((current) => ({
       ...current,
       habits: [
-        ...current.habits.map((item) =>
+        ...refreshGarden(current.habits, today).map((item) =>
           item.id === id
             ? {
                 ...item,
-              status: "withered" as const,
+                status: "withered" as const,
+                slotIndex: null,
                 goalOutcome: lifecycle.goalOutcome,
               }
             : item,
@@ -275,17 +353,63 @@ export function useHabits() {
       : {};
   }
 
+  function archiveHabit(id: string): HabitActionResult {
+    const habit = habits.find((item) => item.id === id);
+    if (!habit || evaluateHabitStatus(habit, getTodayString()).status !== "completed") {
+      return { error: "Only completed plants can be archived." };
+    }
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: "completed",
+              slotIndex: null,
+              archivedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    }));
+    return {};
+  }
+
+  function restoreHabit(id: string): HabitActionResult {
+    const habit = habits.find((item) => item.id === id);
+    if (!habit || !habit.archivedAt) {
+      return { error: "This plant is not archived." };
+    }
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((item) =>
+        item.id === id ? { ...item, archivedAt: null } : item,
+      ),
+    }));
+    return {};
+  }
+
   function loadExamples(): void {
-    const exampleHabits = EXAMPLE_HABITS.map((name) =>
-      createHabit(createEasyInput(name)),
-    );
+    const today = getTodayString();
     setState((current) => {
+      let updatedHabits = refreshGarden(current.habits, today);
       const existingNames = new Set(
-        current.habits.map((habit) => habit.name.toLowerCase()),
+        updatedHabits.map((habit) => habit.name.toLowerCase()),
       );
-      const newHabits = exampleHabits.filter(
-        (habit) => !existingNames.has(habit.name.toLowerCase()),
-      );
+      const newHabits: GardenHabit[] = [];
+      for (const name of EXAMPLE_HABITS) {
+        if (existingNames.has(name.toLowerCase())) continue;
+        if (getHabitCapacityError(updatedHabits, "habit", "easy")) break;
+        const slotIndex = getFirstAvailableSlot(
+          updatedHabits,
+          "habit",
+          "easy",
+        );
+        if (slotIndex === null) break;
+        const habit = createHabit(createEasyInput(name), slotIndex);
+        newHabits.push(habit);
+        updatedHabits = [...updatedHabits, habit];
+        existingNames.add(name.toLowerCase());
+      }
       const growthTotals = { ...current.growthTotals };
       newHabits.forEach((habit) => {
         growthTotals[habit.id] = 0;
@@ -293,7 +417,7 @@ export function useHabits() {
 
       return {
         ...current,
-        habits: [...current.habits, ...newHabits],
+        habits: updatedHabits,
         growthTotals,
       };
     });
@@ -309,6 +433,8 @@ export function useHabits() {
     toggleToday,
     setGoalOutcome,
     replantHabit,
+    archiveHabit,
+    restoreHabit,
     loadExamples,
   };
 }

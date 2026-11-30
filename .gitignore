@@ -7,3 +7,6 @@ coverage/
 !.env.example
 data/
 server/dist/
+assets-source/
+asset-preview/
+review-screenshots/

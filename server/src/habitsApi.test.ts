@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { createServer, type Server } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { GARDEN_RULES } from "../../src/logic/constants.js";
-import { addLocalDays } from "../../src/logic/gardenLogic.js";
+import {
+  addLocalDays,
+  getDefaultSpecies,
+} from "../../src/logic/gardenLogic.js";
 import { getTodayString } from "../../src/logic/habits.js";
 import { createApp } from "./app.js";
 import { openDatabase, type SqliteDatabase } from "./database.js";
@@ -29,6 +32,7 @@ function createHardHabitPayload(endDate = addLocalDays(
     endDate,
     plantSpecies: "mango",
     goalText: "Build a steady reading practice",
+    goalNote: "Read a few pages after breakfast.",
   };
 }
 
@@ -97,6 +101,81 @@ afterEach(async () => {
 });
 
 describe("owner-scoped habit API", () => {
+  it("creates one isolated savings rose per user and rejects concurrent duplicates", async () => {
+    await startTestServer();
+    const userACookie = await createAccount("rose-a@example.com");
+    const userBCookie = await createAccount("rose-b@example.com");
+    const savings = {
+      name: "Save for a book",
+      kind: "savings",
+      dailyAmount: 25,
+    };
+
+    expect(
+      (
+        await apiRequest(
+          "/api/habits",
+          "POST",
+          { ...savings, dailyAmount: 1.5 },
+          userACookie,
+        )
+      ).status,
+    ).toBe(400);
+
+    const concurrent = await Promise.all([
+      apiRequest("/api/habits", "POST", savings, userACookie),
+      apiRequest("/api/habits", "POST", savings, userACookie),
+    ]);
+    expect(concurrent.map((response) => response.status).sort()).toEqual([
+      201,
+      400,
+    ]);
+    const createdResponse = concurrent.find(
+      (response) => response.status === 201,
+    );
+    if (!createdResponse) throw new Error("Expected one savings rose.");
+    const created = (await createdResponse.json()) as {
+      habit: {
+        id: string;
+        kind: string;
+        dailyAmount: number;
+        difficulty: string;
+        durationType: string;
+        endDate: string | null;
+      };
+    };
+    expect(created.habit).toMatchObject({
+      kind: "savings",
+      dailyAmount: 25,
+      difficulty: "easy",
+      durationType: "ongoing",
+      endDate: null,
+    });
+
+    const userBHabits = await apiRequest(
+      "/api/habits",
+      "GET",
+      undefined,
+      userBCookie,
+    );
+    expect(await userBHabits.json()).toEqual({ habits: [] });
+    expect(
+      (
+        await apiRequest(
+          `/api/habits/${created.habit.id}/completions/${getTodayString()}`,
+          "PUT",
+          undefined,
+          userBCookie,
+        )
+      ).status,
+    ).toBe(404);
+    expect(
+      (
+        await apiRequest("/api/habits", "POST", savings, userBCookie)
+      ).status,
+    ).toBe(201);
+  });
+
   it("hides another user's habits and rejects their edits, completions, and deletes", async () => {
     await startTestServer();
     const userACookie = await createAccount("a@example.com");
@@ -242,7 +321,7 @@ describe("owner-scoped habit API", () => {
     }
   });
 
-  it("validates habit names and completion dates and enforces the account cap", async () => {
+  it("validates habit names and completion dates and enforces the Easy cap", async () => {
     await startTestServer();
     const cookie = await createAccount("limits@example.com");
 
@@ -295,20 +374,257 @@ describe("owner-scoped habit API", () => {
       .pluck()
       .get("limits@example.com") as string;
     const insertHabit = database?.prepare(
-      "INSERT INTO habits (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
+      `INSERT INTO habits (id, user_id, name, created_at, start_date)
+       VALUES (?, ?, ?, ?, ?)`,
     );
-    for (let index = 0; index < 99; index += 1) {
+    for (
+      let index = 0;
+      index < GARDEN_RULES.limits.activeHabitCaps.easy - 1;
+      index += 1
+    ) {
       insertHabit?.run(
         randomUUID(),
         ownerId,
         `Habit ${index}`,
         new Date().toISOString(),
+        getTodayString(),
       );
     }
     expect(
       (await apiRequest("/api/habits", "POST", { name: "One too many" }, cookie))
         .status,
     ).toBe(400);
+  });
+
+  it("enforces tier caps atomically while allowing other tiers", async () => {
+    await startTestServer();
+    const cookie = await createAccount("tier-limits@example.com");
+    const ownerId = database
+      ?.prepare("SELECT id FROM users WHERE email_normalized = ?")
+      .pluck()
+      .get("tier-limits@example.com") as string;
+    const insertHabit = database?.prepare(
+      `INSERT INTO habits (id, user_id, name, created_at, start_date, difficulty)
+       VALUES (?, ?, ?, ?, ?, 'easy')`,
+    );
+    for (
+      let index = 0;
+      index < GARDEN_RULES.limits.activeHabitCaps.easy - 1;
+      index += 1
+    ) {
+      insertHabit?.run(
+        randomUUID(),
+        ownerId,
+        `Easy ${index}`,
+        new Date(Date.now() + index).toISOString(),
+        getTodayString(),
+      );
+    }
+
+    const concurrentAdds = await Promise.all([
+      apiRequest("/api/habits", "POST", { name: "Last easy one" }, cookie),
+      apiRequest("/api/habits", "POST", { name: "One easy too many" }, cookie),
+    ]);
+    expect(concurrentAdds.map((response) => response.status).sort()).toEqual([
+      201,
+      400,
+    ]);
+    const fullMessage = await concurrentAdds
+      .find((response) => response.status === 400)
+      ?.json();
+    expect(fullMessage).toMatchObject({
+      message: "Your easy rows are full. Finish or archive a plant to make room.",
+    });
+
+    expect(
+      (
+        await apiRequest(
+          "/api/habits",
+          "POST",
+          {
+            name: "Medium habit",
+            difficulty: "medium",
+            durationType: "ongoing",
+            plantSpecies: "rose-bush",
+          },
+          cookie,
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await apiRequest(
+          "/api/habits",
+          "POST",
+          createHardHabitPayload(),
+          cookie,
+        )
+      ).status,
+    ).toBe(201);
+  });
+
+  it("reuses freed slots without moving surviving plants and supports reversible archive", async () => {
+    await startTestServer();
+    const cookie = await createAccount("slots@example.com");
+    const created: Array<{ habit: { id: string; slotIndex: number } }> = [];
+    for (const name of ["First", "Second", "Third"]) {
+      const response = await apiRequest(
+        "/api/habits",
+        "POST",
+        { name },
+        cookie,
+      );
+      expect(response.status).toBe(201);
+      created.push((await response.json()) as {
+        habit: { id: string; slotIndex: number };
+      });
+    }
+    expect(created.map((item) => item.habit.slotIndex)).toEqual([0, 1, 2]);
+
+    database
+      ?.prepare("UPDATE habits SET status = 'completed', slot_index = NULL WHERE id = ?")
+      .run(created[0].habit.id);
+    const archived = await apiRequest(
+      `/api/habits/${created[0].habit.id}/archive`,
+      "POST",
+      {},
+      cookie,
+    );
+    expect(archived.status).toBe(200);
+    expect(
+      (await archived.json() as { habit: { archivedAt: string | null } }).habit
+        .archivedAt,
+    ).toBeTruthy();
+
+    const restored = await apiRequest(
+      `/api/habits/${created[0].habit.id}/restore`,
+      "POST",
+      {},
+      cookie,
+    );
+    expect(restored.status).toBe(200);
+    expect(
+      (await restored.json() as { habit: { archivedAt: string | null } }).habit
+        .archivedAt,
+    ).toBeNull();
+
+    const next = await apiRequest(
+      "/api/habits",
+      "POST",
+      { name: "Fourth" },
+      cookie,
+    );
+    expect(
+      (await next.json() as { habit: { slotIndex: number } }).habit.slotIndex,
+    ).toBe(0);
+    const survivingSlots = database
+      ?.prepare("SELECT id, slot_index FROM habits WHERE id IN (?, ?) ORDER BY slot_index")
+      .all(created[1].habit.id, created[2].habit.id);
+    expect(survivingSlots).toEqual([
+      { id: created[1].habit.id, slot_index: 1 },
+      { id: created[2].habit.id, slot_index: 2 },
+    ]);
+  });
+
+  it("creates Easy and Medium ongoing and time-limited habits without goal fields", async () => {
+    await startTestServer();
+    const cookie = await createAccount("durations@example.com");
+    const today = getTodayString();
+    const cases = [
+      {
+        name: "Easy ongoing",
+        difficulty: "easy",
+        durationType: "ongoing",
+        endDate: null,
+        plantSpecies: getDefaultSpecies("easy"),
+      },
+      {
+        name: "Easy time-limited",
+        difficulty: "easy",
+        durationType: "time_limited",
+        endDate: today,
+        plantSpecies: getDefaultSpecies("easy"),
+      },
+      {
+        name: "Medium ongoing",
+        difficulty: "medium",
+        durationType: "ongoing",
+        endDate: null,
+        plantSpecies: getDefaultSpecies("medium"),
+      },
+      {
+        name: "Medium time-limited",
+        difficulty: "medium",
+        durationType: "time_limited",
+        endDate: addLocalDays(
+          today,
+          GARDEN_RULES.duration.minimumTimedDays.medium - 1,
+        ),
+        plantSpecies: getDefaultSpecies("medium"),
+      },
+    ];
+
+    for (const habit of cases) {
+      const response = await apiRequest(
+        "/api/habits",
+        "POST",
+        {
+          ...habit,
+          startDate: today,
+        },
+        cookie,
+      );
+      expect(response.status, habit.name).toBe(201);
+      expect(await response.json()).toMatchObject({
+        habit: {
+          difficulty: habit.difficulty,
+          durationType: habit.durationType,
+          goalText: null,
+          goalNote: null,
+        },
+      });
+    }
+  });
+
+  it("validates hard goal and note limits and stores the separate goal note", async () => {
+    await startTestServer();
+    const cookie = await createAccount("goal-note@example.com");
+    const tooLongGoal = await apiRequest(
+      "/api/habits",
+      "POST",
+      { ...createHardHabitPayload(), goalText: "g".repeat(81) },
+      cookie,
+    );
+    expect(tooLongGoal.status).toBe(400);
+
+    const tooLongNote = await apiRequest(
+      "/api/habits",
+      "POST",
+      { ...createHardHabitPayload(), goalNote: "n".repeat(281) },
+      cookie,
+    );
+    expect(tooLongNote.status).toBe(400);
+
+    const created = await apiRequest(
+      "/api/habits",
+      "POST",
+      createHardHabitPayload(),
+      cookie,
+    );
+    expect(created.status).toBe(201);
+    const body = (await created.json()) as {
+      habit: { id: string; goalText: string; goalNote: string };
+    };
+    expect(body.habit).toMatchObject({
+      goalText: "Build a steady reading practice",
+      goalNote: "Read a few pages after breakfast.",
+    });
+    expect(
+      database
+        ?.prepare("SELECT goal_note FROM habits WHERE id = ?")
+        .pluck()
+        .get(body.habit.id),
+    ).toBe("Read a few pages after breakfast.");
   });
 
   it("validates hard-goal minimums and keeps outcomes private and deadline-bound", async () => {

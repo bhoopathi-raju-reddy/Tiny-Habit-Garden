@@ -12,7 +12,9 @@ rest, never a reason for guilt.
 - Let plants rest and recover without losing any growth already reached.
 - Reflect on Hard goals after their deadline and replant a fresh season.
 - Track a gentle streak with one grace day.
-- See a seven-day completion chart and mini history for each habit.
+- See a rolling seven-day completion chart and mini history for each habit.
+- See the three closest growth milestones and open the full task list.
+- Keep the garden dashboard compact, with expandable habit details and panes.
 - See garden-wide milestone messages and a background that follows local time.
 - Open the garden extras popup to preview two display-only upcoming features.
 - Use optional example habits and a welcoming empty state.
@@ -22,6 +24,52 @@ rest, never a reason for guilt.
 - Verify email addresses and reset passwords using single-use email links.
 - Use the responsive interface with a keyboard, including Enter, Space, and
   Escape.
+
+## Public pages and navigation
+
+The home page at `/` introduces the garden and shows local-week activity,
+config-based rule summaries, plant previews, and a keyboard-friendly FAQ.
+`/app` is the interactive dashboard; `/garden` and `/habits` provide full-page
+views. The Plants gallery at `/plants` can be filtered by difficulty, and each
+species opens a preview of its growth stages. `/how-it-works` explains the
+configured rules, while `/about` describes the project and its original art.
+
+The shared navigation links these pages, and direct links work in development
+and in the production Express server. Edit page copy, navigation labels,
+species descriptions, daily tips, and creator credits in
+[`src/content/siteContent.ts`](./src/content/siteContent.ts). User-facing rule
+summaries are derived by [`src/content/ruleCopy.ts`](./src/content/ruleCopy.ts)
+from [`src/logic/constants.ts`](./src/logic/constants.ts), so changing a rule
+also updates its explanatory copy.
+
+## Desktop dashboard and habit form
+
+At 1100px wide and 520px tall or larger, the garden uses a fixed-height
+dashboard with a 5:8 task-list-to-garden split. The page itself does not scroll:
+the task list scrolls inside its pane, while the garden scene, rolling seven-day
+summary, and milestones stay visible. The garden pane is a vertical stack, and
+its scene grows to use the available space. The garden and task panes can open
+in keyboard-accessible full-screen dialogs.
+
+Below either breakpoint, the dashboard stacks and the page uses a single
+scrollbar; the task list no longer scrolls independently. Desktop screenshots
+for visual review are saved under the git-ignored `review-screenshots/` folder.
+
+Collapsed task rows keep the check-in, plant, health, and streak visible. Open a
+row for its history, progress, next growth milestone, goal details, rename,
+remove, and replant actions.
+
+Habit form fields depend on difficulty:
+
+- Every habit has a trimmed name between 1 and 40 characters, a difficulty,
+  and a plant selected from that difficulty's species.
+- Easy and Medium habits can be ongoing or time-limited. They do not have goal
+  or note fields. A time-limited Medium habit needs at least 20 inclusive
+  calendar days.
+- Hard habits need a goal of at most 80 characters and a deadline at least 46
+  inclusive calendar days away. Their goal note is optional by default and is
+  limited to 280 characters; change `GARDEN_RULES.goals.goalNoteRequired` to
+  make it required.
 
 ## Set up and run locally
 
@@ -78,6 +126,37 @@ verification and reset flows, session expiry and revocation, rate limits,
 authentication responses, habit ownership, and guest import behavior. There
 is no separate lint script configured.
 
+## Garden rows and savings
+
+The garden has seven configured visual rows: a one-slot savings rose at the
+back, eight Hard slots, two 20-slot Medium rows, and three 20-slot Easy rows.
+Active habits use a first-free stable slot in their tier. Terminal and archived
+plants leave active slots and move to the memory grove. Active tier caps are
+Easy 60, Medium 40, Hard 8, Savings 1, with an overall safety cap of 120.
+
+A savings rose is ongoing and never reaches health states. Its amount is
+self-reported in rupees, and no financial account data is collected. Petals
+are replayed from start date and completion dates: misses remove one petal,
+and two consecutive completions after a miss begin restoring one petal per
+additional consecutive done day, capped at 60.
+
+## Adding plant sprites later
+
+Sprite packs should be placed in `assets-source/` or supplied through
+`ASSET_SOURCE_DIR` / the `npm run plants:build -- <source-folder>` argument.
+The build script creates `public/plants/<species>/<stage>.png` paths and
+`public/plants/manifest.json`. It uses a three-layer fallback:
+
+1. an exact species-and-stage source sprite;
+2. a nearby stage or closest species sprite when an exact match is absent;
+3. the existing original SVG plant art.
+
+Raw packs and `asset-preview/` are gitignored. Only add processed sprites if
+their license permits redistribution, and update `CREDITS.md` for every pack
+that is used. The script currently has no image-processing dependency, so
+recoloring or frame extraction is performed only as optional future work after
+a pack is selected.
+
 ## Guest and account data
 
 Guest habits stay in this browser's local storage under
@@ -117,7 +196,8 @@ Percentages are based on completed days in the inclusive goal window. For
 Medium timed goals, exactly 40% remains Young plant; Shrub begins above 40%.
 Timed Medium goals need at least 20 calendar days and Hard goals at least 46.
 Hard goals also require a short written goal. The deadline date is still
-available for check-ins; reflection is offered after that date passes.
+available for check-ins; the optional goal note is limited to 280 characters,
+and reflection is offered after that date passes.
 Reaching the goal grows the plant into a Big tree.
 
 Health and streaks are separate from growth. A missed day can make a plant

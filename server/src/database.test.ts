@@ -40,7 +40,14 @@ describe("SQLite migrations", () => {
 
     expect(
       db.prepare("SELECT version FROM schema_migrations ORDER BY version").all(),
-    ).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
+    ).toEqual([
+      { version: 1 },
+      { version: 2 },
+      { version: 3 },
+      { version: 4 },
+      { version: 5 },
+      { version: 6 },
+    ]);
     expect(
       db.prepare("SELECT applied_at FROM schema_migrations WHERE version = 1").pluck().get(),
     ).toBe(firstAppliedAt);
@@ -58,6 +65,15 @@ describe("SQLite migrations", () => {
     expect(
       habitColumns.map((column) => column.name),
     ).toContain("goal_outcome_note");
+    expect(habitColumns.map((column) => column.name)).toEqual(
+      expect.arrayContaining([
+        "goal_note",
+        "kind",
+        "daily_amount",
+        "slot_index",
+        "archived_at",
+      ]),
+    );
     const completionColumns = db.pragma("table_info(completions)") as Array<{
       name: string;
     }>;
@@ -81,6 +97,20 @@ describe("SQLite migrations", () => {
     db.prepare(
       "INSERT INTO habits (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
     ).run("habit-1", "user-1", "Stretch", "2026-01-01");
+    const insertSavings = db.prepare(
+      `INSERT INTO habits
+         (id, user_id, name, created_at, kind, daily_amount)
+       VALUES (?, ?, ?, ?, 'savings', 10)`,
+    );
+    insertSavings.run("savings-1", "user-1", "Save for books", "2026-01-01");
+    expect(() =>
+      insertSavings.run(
+        "savings-2",
+        "user-1",
+        "Save for a trip",
+        "2026-01-02",
+      ),
+    ).toThrow();
     const insertCompletion = db.prepare(
       "INSERT INTO completions (habit_id, user_id, date, created_at) VALUES (?, ?, ?, ?)",
     );
@@ -195,7 +225,7 @@ describe("SQLite migrations", () => {
       database
         .prepare(
           `SELECT difficulty, duration_type, start_date, end_date,
-                  plant_species, status, goal_outcome
+                  plant_species, status, goal_outcome, goal_note
            FROM habits WHERE id = ?`,
         )
         .get("existing-habit"),
@@ -207,6 +237,7 @@ describe("SQLite migrations", () => {
       plant_species: "tulsi",
       status: "active",
       goal_outcome: null,
+      goal_note: null,
     });
     const sessionColumns = database.pragma("table_info(sessions)") as Array<{
       name: string;
@@ -224,7 +255,24 @@ describe("SQLite migrations", () => {
     ).toBe(true);
     expect(
       database.prepare("SELECT version FROM schema_migrations ORDER BY version").all(),
-    ).toEqual([{ version: 1 }, { version: 2 }, { version: 3 }]);
+    ).toEqual([
+      { version: 1 },
+      { version: 2 },
+      { version: 3 },
+      { version: 4 },
+      { version: 5 },
+      { version: 6 },
+    ]);
+    expect(
+      database
+        .prepare("SELECT kind, daily_amount, slot_index, archived_at FROM habits WHERE id = ?")
+        .get("existing-habit"),
+    ).toEqual({
+      kind: "habit",
+      daily_amount: 10,
+      slot_index: 0,
+      archived_at: null,
+    });
 
     const freshDatabase = openDatabase(":memory:");
     try {
@@ -255,5 +303,70 @@ describe("SQLite migrations", () => {
     } finally {
       freshDatabase.close();
     }
+  });
+
+  it("refuses an over-cap legacy garden without changing its schema or data", () => {
+    temporaryDirectory = mkdtempSync(join(tmpdir(), "tiny-habit-garden-"));
+    database = openDatabase(join(temporaryDirectory, "over-cap.sqlite"));
+    database.exec(`
+      CREATE TABLE schema_migrations (
+        version INTEGER PRIMARY KEY NOT NULL,
+        filename TEXT NOT NULL,
+        applied_at TEXT NOT NULL
+      )
+    `);
+
+    for (const migration of [
+      "001_init.sql",
+      "002_first_verified_sign_in.sql",
+      "003_difficulty_and_health.sql",
+      "004_goal_note.sql",
+    ]) {
+      database.exec(readFileSync(join(migrationDirectory, migration), "utf8"));
+      database
+        .prepare(
+          "INSERT INTO schema_migrations (version, filename, applied_at) VALUES (?, ?, ?)",
+        )
+        .run(Number(migration.slice(0, 3)), migration, "2026-01-01T00:00:00.000Z");
+    }
+
+    database
+      .prepare(
+        `INSERT INTO users (id, email, email_normalized, password_hash, created_at)
+         VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        "over-cap-user",
+        "over-cap@example.com",
+        "over-cap@example.com",
+        "stored-hash",
+        "2026-01-01T00:00:00.000Z",
+      );
+    const insertHabit = database.prepare(
+      `INSERT INTO habits (id, user_id, name, created_at, difficulty)
+       VALUES (?, ?, ?, ?, 'easy')`,
+    );
+    for (let index = 0; index < 61; index += 1) {
+      insertHabit.run(
+        `legacy-${index}`,
+        "over-cap-user",
+        `Habit ${index}`,
+        `2026-01-${String((index % 28) + 1).padStart(2, "0")}T00:00:00.000Z`,
+      );
+    }
+
+    expect(() => runMigrations(database as SqliteDatabase, migrationDirectory))
+      .toThrow("No data was changed");
+    expect(
+      database.prepare("SELECT version FROM schema_migrations ORDER BY version").all(),
+    ).toHaveLength(4);
+    expect(database.prepare("SELECT count(*) AS count FROM habits").get()).toEqual({
+      count: 61,
+    });
+    expect(
+      (database.pragma("table_info(habits)") as Array<{ name: string }>).some(
+        (column) => column.name === "slot_index",
+      ),
+    ).toBe(false);
   });
 });

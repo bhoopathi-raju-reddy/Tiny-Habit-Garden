@@ -45,6 +45,10 @@ describe("readStoredHabits", () => {
 
     const migratedHabit = {
       ...habit,
+      kind: "habit",
+      dailyAmount: 10,
+      slotIndex: 0,
+      archivedAt: null,
       growthTotal: 1,
       difficulty: "easy",
       durationType: "ongoing",
@@ -53,6 +57,7 @@ describe("readStoredHabits", () => {
       plantSpecies: "tulsi",
       status: "active",
       goalText: null,
+      goalNote: null,
       goalOutcome: null,
       goalOutcomeNote: null,
       completionNotes: {},
@@ -131,6 +136,10 @@ describe("readStoredHabits", () => {
       habits: [
         {
           ...habit,
+          kind: "habit",
+          dailyAmount: 10,
+          slotIndex: 0,
+          archivedAt: null,
           growthTotal: 10,
           difficulty: "easy",
           durationType: "ongoing",
@@ -139,6 +148,7 @@ describe("readStoredHabits", () => {
           plantSpecies: "tulsi",
           status: "active",
           goalText: null,
+          goalNote: null,
           goalOutcome: null,
           goalOutcomeNote: null,
           completionNotes: {},
@@ -225,9 +235,14 @@ describe("readStoredHabits", () => {
       plantSpecies: "mango",
       status: "active",
       goalText: "Build a steady reading practice",
+      goalNote: "Read a few pages after breakfast.",
       goalOutcome: "pending",
       goalOutcomeNote: null,
       completionNotes: { "2026-03-10": "A calm first step" },
+      kind: "habit",
+      dailyAmount: 10,
+      slotIndex: 0,
+      archivedAt: null,
     };
     vi.stubGlobal("window", {
       localStorage: {
@@ -236,6 +251,105 @@ describe("readStoredHabits", () => {
             ? JSON.stringify({
                 habits: [gardenHabit],
                 growthTotals: { "habit-3": 5 },
+              })
+            : null,
+        ),
+      },
+    });
+
+    expect(readStoredHabits().habits).toEqual([gardenHabit]);
+  });
+
+  it("preserves a savings rose and rejects an out-of-range stored amount", () => {
+    const today = getTodayString();
+    const savings = {
+      id: "savings-1",
+      name: "Save for books",
+      createdAt: `${today}T12:00:00.000Z`,
+      completions: [today],
+      kind: "savings",
+      dailyAmount: 25,
+      slotIndex: 0,
+      archivedAt: null,
+      growthTotal: 1,
+      difficulty: "easy",
+      durationType: "ongoing",
+      startDate: today,
+      endDate: null,
+      plantSpecies: "tulsi",
+      status: "active",
+      goalText: null,
+      goalNote: null,
+      goalOutcome: null,
+      goalOutcomeNote: null,
+      completionNotes: {},
+    };
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: vi.fn((key: string) =>
+          key === HABIT_STORAGE_KEY
+            ? JSON.stringify({
+                habits: [savings],
+                growthTotals: { "savings-1": 1 },
+              })
+            : null,
+        ),
+      },
+    });
+
+    expect(readStoredHabits().habits).toEqual([savings]);
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: vi.fn((key: string) =>
+          key === HABIT_STORAGE_KEY
+            ? JSON.stringify({
+                habits: [
+                  {
+                    ...savings,
+                    dailyAmount: Number.MAX_SAFE_INTEGER + 1,
+                  },
+                ],
+                growthTotals: { "savings-1": 1 },
+              })
+            : null,
+        ),
+      },
+    });
+    expect(readStoredHabits().habits).toEqual([]);
+    expect(readStoredHabits().issue?.source).toBe("load");
+  });
+
+  it("preserves previously saved Hard goals that use the old 240-character limit", () => {
+    const goalText = "g".repeat(120);
+    const gardenHabit = {
+      id: "legacy-hard-habit",
+      name: "Read a little",
+      createdAt: "2026-03-10T00:00:00.000Z",
+      completions: [],
+      growthTotal: 0,
+      difficulty: "hard",
+      durationType: "time_limited",
+      startDate: "2026-03-10",
+      endDate: "2026-04-24",
+      plantSpecies: "mango",
+      status: "active",
+      goalText,
+      goalNote: null,
+      goalOutcome: "pending",
+      goalOutcomeNote: null,
+      completionNotes: {},
+      kind: "habit",
+      dailyAmount: 10,
+      slotIndex: 0,
+      archivedAt: null,
+    };
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: vi.fn((key: string) =>
+          key === HABIT_STORAGE_KEY
+            ? JSON.stringify({
+                habits: [gardenHabit],
+                growthTotals: { "legacy-hard-habit": 0 },
               })
             : null,
         ),

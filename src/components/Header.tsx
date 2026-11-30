@@ -1,8 +1,11 @@
 import type { ReactNode } from "react";
+import { Link } from "react-router-dom";
+import { SITE_CONTENT } from "../content/siteContent";
 
 type HeaderProps = {
   today: string;
   accountControl?: ReactNode;
+  navigationControl?: ReactNode;
 };
 
 function formatToday(date: string): string {
@@ -15,18 +18,23 @@ function formatToday(date: string): string {
   }).format(new Date(year, month - 1, day));
 }
 
-export default function Header({ today, accountControl }: HeaderProps) {
+export default function Header({
+  today,
+  accountControl,
+  navigationControl,
+}: HeaderProps) {
   return (
     <header className="app-header">
-      <div className="brand">
+      <Link className="brand" to="/" aria-label="Tiny Habit Garden home">
         <span className="brand-mark" aria-hidden="true">
           🌱
         </span>
         <span>
-          <span className="brand-name">Tiny Habit Garden</span>
-          <span className="brand-note">Little steps, lovely growth</span>
+          <span className="brand-name">{SITE_CONTENT.brand.name}</span>
+          <span className="brand-note">{SITE_CONTENT.brand.note}</span>
         </span>
-      </div>
+      </Link>
+      {navigationControl}
       <div className="header-right">
         <div className="header-note">
           <time dateTime={today}>{formatToday(today)}</time>

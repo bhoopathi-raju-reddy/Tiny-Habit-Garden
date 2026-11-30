@@ -7,6 +7,7 @@ import type {
   Difficulty,
   DurationType,
   GardenHabit,
+  HabitKind,
   GoalOutcome,
   GrowthStage,
   HabitStatus,
@@ -24,6 +25,7 @@ export type DifficultyRuleInput = {
   endDate: string | null;
   plantSpecies: string;
   goalText: string | null;
+  goalNote: string | null;
 };
 
 export type HabitProgress = {
@@ -40,6 +42,150 @@ export type HabitLifecycle = {
   needsReflection: boolean;
   deadlinePassed: boolean;
 };
+
+export type PlantOrnaments = {
+  kind: "flower" | "fruit";
+  visibleCount: number;
+  fallingCount: number;
+};
+
+export type SavingsPetalState = {
+  petals: number;
+  consecutiveCompletions: number;
+  daysUntilNextPetal: number | null;
+  totalSaved: number;
+  lastPetalDropDate: string | null;
+};
+
+function hashText(value: string): number {
+  let hash = 0;
+  for (const character of value) {
+    hash =
+      (hash * GARDEN_RULES.visualEffects.hashMultiplier +
+        character.charCodeAt(0)) >>>
+      0;
+  }
+  return hash;
+}
+
+export function getPlantOrnaments(
+  habitId: string,
+  date: string,
+  speciesId: PlantSpeciesId,
+  stage: GrowthStage,
+  health: PlantHealth,
+): PlantOrnaments | null {
+  if (
+    !GARDEN_RULES.visualEffects.enabled ||
+    !GARDEN_RULES.growth.finalOrnamentStages.includes(
+      stage as (typeof GARDEN_RULES.growth.finalOrnamentStages)[number],
+    ) ||
+    (health !== "healthy" && health !== "thirsty")
+  ) {
+    return null;
+  }
+
+  const species = PLANT_SPECIES.find((item) => item.id === speciesId);
+  if (!species) return null;
+  const isTree = [
+    "citrus-tree",
+    "broad-tree",
+    "banyan",
+    "palm",
+  ].includes(species.art);
+  if (health === "thirsty") {
+    return { kind: isTree ? "fruit" : "flower", visibleCount: 0, fallingCount: 1 };
+  }
+
+  const seed = hashText(`${habitId}:${date}`);
+  const count =
+    (seed % GARDEN_RULES.visualEffects.maximumOrnaments) +
+    GARDEN_RULES.calendar.dayIncrement;
+  const falling =
+    seed % GARDEN_RULES.visualEffects.fallInterval === 0;
+
+  return {
+    kind: isTree ? "fruit" : "flower",
+    visibleCount: falling ? Math.max(0, count - 1) : count,
+    fallingCount: falling ? 1 : 0,
+  };
+}
+
+export function calculateSavingsPetals(
+  habit: Pick<
+    GardenHabit,
+    "kind" | "startDate" | "completions" | "dailyAmount"
+  >,
+  today: string,
+): SavingsPetalState {
+  const maximum = GARDEN_RULES.savings.maximumPetals;
+  if (
+    habit.kind !== "savings" ||
+    !isValidLocalDate(habit.startDate) ||
+    !isValidLocalDate(today) ||
+    habit.startDate > today
+  ) {
+    return {
+      petals: GARDEN_RULES.savings.initialPetals,
+      consecutiveCompletions: 0,
+      daysUntilNextPetal: null,
+      totalSaved: 0,
+      lastPetalDropDate: null,
+    };
+  }
+
+  const completed = new Set(
+    habit.completions.filter(
+      (date) =>
+        isValidLocalDate(date) &&
+        date >= habit.startDate &&
+        date <= today,
+    ),
+  );
+  let petals = GARDEN_RULES.savings.initialPetals;
+  let consecutiveCompletions = 0;
+  let lastPetalDropDate: string | null = null;
+  let date = habit.startDate;
+
+  while (date <= today) {
+    const isToday = date === today;
+    if (isToday && !completed.has(date)) break;
+    if (completed.has(date)) {
+      consecutiveCompletions += GARDEN_RULES.calendar.dayIncrement;
+      if (
+        petals < maximum &&
+        consecutiveCompletions >=
+          GARDEN_RULES.savings.completionsToRestorePetal
+      ) {
+        petals += GARDEN_RULES.calendar.dayIncrement;
+      }
+    } else {
+      if (petals > 0) {
+        petals -= GARDEN_RULES.calendar.dayIncrement;
+        lastPetalDropDate = date;
+      }
+      consecutiveCompletions = 0;
+    }
+    date = shiftLocalDate(date, GARDEN_RULES.calendar.dayIncrement);
+  }
+
+  const daysUntilNextPetal =
+    petals >= maximum
+      ? null
+      : Math.max(
+          GARDEN_RULES.calendar.dayIncrement,
+          GARDEN_RULES.savings.completionsToRestorePetal -
+            consecutiveCompletions,
+        );
+
+  return {
+    petals,
+    consecutiveCompletions,
+    daysUntilNextPetal,
+    totalSaved: completed.size * habit.dailyAmount,
+    lastPetalDropDate,
+  };
+}
 
 function parseLocalDate(value: string): [number, number, number] | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -154,6 +300,7 @@ export function getHealthState(
   habit: GardenHabit,
   today: string,
 ): PlantHealth {
+  if (habit.kind === "savings") return "healthy";
   if (habit.status === "withered") return "withered";
 
   const throughDate =
@@ -363,6 +510,15 @@ export function evaluateHabitStatus(
   habit: GardenHabit,
   today: string,
 ): HabitLifecycle {
+  if (habit.kind === "savings") {
+    return {
+      status: "active",
+      goalOutcome: null,
+      health: "healthy",
+      needsReflection: false,
+      deadlinePassed: false,
+    };
+  }
   const health = getHealthState(habit, today);
   const deadlinePassed =
     habit.durationType === "time_limited" &&
@@ -487,8 +643,8 @@ export function validateDifficultyRules(
     if (input.endDate !== null) {
       return "Ongoing habits do not have an end date.";
     }
-    if (input.goalText?.trim()) {
-      return "Only hard goals need a written goal.";
+    if (input.goalText?.trim() || input.goalNote?.trim()) {
+      return "Only Hard habits include a written goal or note.";
     }
     return null;
   }
@@ -519,8 +675,15 @@ export function validateDifficultyRules(
     if (goal.length > GARDEN_RULES.text.maximumGoalTextLength) {
       return `Keep your goal to ${GARDEN_RULES.text.maximumGoalTextLength} characters or fewer.`;
     }
-  } else if (input.goalText?.trim()) {
-    return "Only hard goals need a written goal.";
+    const goalNote = input.goalNote?.trim() ?? "";
+    if (GARDEN_RULES.goals.goalNoteRequired && !goalNote) {
+      return "Add a short note about your goal.";
+    }
+    if (goalNote.length > GARDEN_RULES.text.maximumGoalNoteLength) {
+      return `Keep goal notes to ${GARDEN_RULES.text.maximumGoalNoteLength} characters or fewer.`;
+    }
+  } else if (input.goalText?.trim() || input.goalNote?.trim()) {
+    return "Only Hard habits include a written goal or note.";
   }
 
   return null;
@@ -568,6 +731,17 @@ export function getNextMilestone(
   habit: GardenHabit,
   today: string,
 ): string {
+  if (habit.kind === "savings") {
+    const state = calculateSavingsPetals(habit, today);
+    if (state.daysUntilNextPetal === null) {
+      return "Your rose is full of petals. Keep saving at your own pace.";
+    }
+    return `${state.daysUntilNextPetal} more ${
+      state.daysUntilNextPetal === GARDEN_RULES.calendar.dayIncrement
+        ? "day"
+        : "days"
+    } in a row to bring a petal back.`;
+  }
   const lifecycle = evaluateHabitStatus(habit, today);
   if (lifecycle.status === "withered") {
     return "This plant is resting for now. Its story stays here, and you can replant whenever you feel ready.";
@@ -586,15 +760,9 @@ export function getNextMilestone(
   }
 
   const stage = getGrowthStage(habit, today);
+  const stageWithArticle = GARDEN_RULES.growth.stageArticles[stage];
   if (habit.durationType === "time_limited") {
-    const progress = getProgress(habit, today);
-    if (progress.daysLeft !== null) {
-      return `${progress.daysLeft} ${
-        progress.daysLeft === GARDEN_RULES.growth.minimumNextCompletions
-          ? "day"
-          : "days"
-      } left, and your plant is at the ${stage.toLowerCase()} stage.`;
-    }
+    return `Your plant is currently ${stageWithArticle}.`;
   }
 
   if (habit.durationType === "ongoing" && habit.difficulty !== "hard") {
@@ -608,11 +776,56 @@ export function getNextMilestone(
         remaining === GARDEN_RULES.growth.minimumNextCompletions
           ? "completion"
           : "completions"
-      } until your plant becomes ${next.stage.toLowerCase()}.`;
+      } until your plant becomes ${
+        GARDEN_RULES.growth.stageArticles[next.stage]
+      }.`;
     }
   }
 
   return `Your plant has reached its ${titleCase(stage.toLowerCase())} stage.`;
+}
+
+export function getCompletionsUntilNextMilestone(
+  habit: GardenHabit,
+  today: string,
+): number | null {
+  if (evaluateHabitStatus(habit, today).status !== "active") return null;
+  if (habit.kind === "savings") {
+    return calculateSavingsPetals(habit, today).daysUntilNextPetal;
+  }
+
+  const completedTotal = getHistoricCompletionTotal(habit);
+  if (habit.durationType === "ongoing") {
+    if (habit.difficulty === "hard") return null;
+    const next = GARDEN_RULES.growth.ongoingCompletionStages[
+      habit.difficulty
+    ].find((entry) => entry.completions > completedTotal);
+    return next ? next.completions - completedTotal : null;
+  }
+
+  if (habit.endDate === null) return null;
+  const totalDays = getInclusiveDayCount(habit.startDate, habit.endDate);
+  if (totalDays === null) return null;
+
+  const progress = getTimedProgressForGrowth(habit, today, totalDays);
+  const next = GARDEN_RULES.growth.timedProgressStages[habit.difficulty].find(
+    (entry) =>
+      entry.exclusive
+        ? progress <= entry.thresholdPercent
+        : progress < entry.thresholdPercent,
+  );
+  if (!next) return null;
+
+  const requiredCompletions = next.exclusive
+    ? Math.floor(
+        (totalDays * next.thresholdPercent) /
+          GARDEN_RULES.calendar.percentageScale,
+      ) + GARDEN_RULES.calendar.dayIncrement
+    : Math.ceil(
+        (totalDays * next.thresholdPercent) /
+          GARDEN_RULES.calendar.percentageScale,
+      );
+  return Math.max(0, requiredCompletions - completedTotal);
 }
 
 export function getSpeciesForDifficulty(
@@ -635,4 +848,60 @@ export function isAllowedSpecies(
     (species) =>
       species.id === speciesId && species.difficulty === difficulty,
   );
+}
+
+export function getFirstAvailableSlot(
+  habits: ReadonlyArray<
+    Pick<GardenHabit, "kind" | "difficulty" | "slotIndex" | "status">
+  >,
+  kind: HabitKind,
+  difficulty: Difficulty,
+): number | null {
+  const rowKind = kind === "savings" ? "savings" : difficulty;
+  const row = GARDEN_RULES.rows.find((item) => item.kind === rowKind);
+  if (!row) return null;
+
+  const occupiedSlots = new Set(
+    habits
+      .filter(
+        (habit) =>
+          habit.status === "active" &&
+          habit.kind === kind &&
+          (kind === "savings" || habit.difficulty === difficulty) &&
+          habit.slotIndex !== null,
+      )
+      .map((habit) => habit.slotIndex),
+  );
+  for (let slot = 0; slot < row.slotCount; slot += 1) {
+    if (!occupiedSlots.has(slot)) return slot;
+  }
+  return null;
+}
+
+export function getHabitCapacityError(
+  habits: ReadonlyArray<
+    Pick<GardenHabit, "kind" | "difficulty" | "status">
+  >,
+  kind: HabitKind,
+  difficulty: Difficulty | null,
+): string | null {
+  const activeHabits = habits.filter((habit) => habit.status === "active");
+  if (activeHabits.length >= GARDEN_RULES.limits.maximumActiveHabits) {
+    return "Your garden is full. Finish or archive a plant to make room.";
+  }
+
+  const tier = kind === "savings" ? "savings" : difficulty;
+  if (!tier) return "Choose a habit tier before planting.";
+  const count = activeHabits.filter(
+    (habit) =>
+      habit.kind === kind &&
+      (kind === "savings" || habit.difficulty === difficulty),
+  ).length;
+  if (count >= GARDEN_RULES.limits.activeHabitCaps[tier]) {
+    if (tier === "savings") {
+      return "Your savings row is full. Finish or archive a plant to make room.";
+    }
+    return `Your ${tier} rows are full. Finish or archive a plant to make room.`;
+  }
+  return null;
 }

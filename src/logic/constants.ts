@@ -10,6 +10,57 @@ export const MAX_HABIT_NAME_LENGTH = 40;
 export const WEEKLY_HISTORY_DAYS = 7;
 
 export const GARDEN_RULES = {
+  limits: {
+    activeHabitCaps: {
+      easy: 60,
+      medium: 40,
+      hard: 8,
+      savings: 1,
+    },
+    maximumActiveHabits: 120,
+  },
+  rows: [
+    {
+      kind: "savings",
+      slotCount: 1,
+      slotsPerRow: 1,
+      rowNumbers: [7],
+      scale: 0.62,
+      overlap: 0,
+      sceneryCount: 14,
+    },
+    {
+      kind: "hard",
+      slotCount: 8,
+      slotsPerRow: 8,
+      rowNumbers: [6],
+      scale: 0.72,
+      overlap: 12,
+      sceneryCount: 14,
+    },
+    {
+      kind: "medium",
+      slotCount: 40,
+      slotsPerRow: 20,
+      rowNumbers: [5, 4],
+      scale: 0.84,
+      overlap: 15,
+      sceneryCount: 14,
+    },
+    {
+      kind: "easy",
+      slotCount: 60,
+      slotsPerRow: 20,
+      rowNumbers: [3, 2, 1],
+      scale: 1,
+      overlap: 17,
+      sceneryCount: 14,
+    },
+  ],
+  gardenLayout: {
+    slotJitterPixels: 3,
+    tooltipOffsetPixels: 8,
+  },
   calendar: {
     millisecondsPerDay: 86_400_000,
     inclusiveEndDateOffset: 1,
@@ -46,6 +97,20 @@ export const GARDEN_RULES = {
     oneStepRecovery: 1,
   },
   growth: {
+    stageArticles: {
+      Seed: "a seed",
+      Sprout: "a sprout",
+      Leafy: "a leafy plant",
+      "Leafy plant": "a leafy plant",
+      "Young plant": "a young plant",
+      Bloom: "a bloom",
+      Sapling: "a sapling",
+      Shrub: "a shrub",
+      "Small tree": "a small tree",
+      "Young tree": "a young tree",
+      "Growing tree": "a growing tree",
+      "Big tree": "a big tree",
+    },
     ongoingCompletionStages: {
       easy: [
         { completions: 0, stage: "Seed" },
@@ -84,11 +149,32 @@ export const GARDEN_RULES = {
       enabled: false,
       completionPercent: 80,
     },
+    finalOrnamentStages: ["Bloom", "Small tree", "Growing tree", "Big tree"],
     minimumNextCompletions: 1,
+  },
+  visualEffects: {
+    enabled: true,
+    maximumOrnaments: 4,
+    fallInterval: 7,
+    hashMultiplier: 31,
+    fallAnimationMilliseconds: 900,
+  },
+  savings: {
+    defaultDailyAmount: 10,
+    initialPetals: 60,
+    maximumPetals: 60,
+    completionsToRestorePetal: 2,
+    minimumDailyAmount: 1,
+    maximumDailyAmount: Number.MAX_SAFE_INTEGER,
+  },
+  goals: {
+    goalNoteRequired: false,
   },
   text: {
     maximumHabitNameLength: MAX_HABIT_NAME_LENGTH,
-    maximumGoalTextLength: 240,
+    maximumGoalTextLength: 80,
+    maximumStoredLegacyGoalTextLength: 240,
+    maximumGoalNoteLength: 280,
     maximumJournalNoteLength: 280,
   },
   timeOfDay: {
