@@ -5,6 +5,8 @@ import { GARDEN_RULES } from "../../src/logic/constants.js";
 import {
   addLocalDays,
   evaluateHabitStatus,
+  getFirstAvailableSlot,
+  getHabitCapacityError,
   getCalendarDayDifference,
   getDefaultSpecies,
   isValidLocalDate,
@@ -15,6 +17,7 @@ import type {
   Difficulty,
   DurationType,
   GardenHabit,
+  HabitKind,
   GoalOutcome,
   HabitStatus,
   PlantSpeciesId,
@@ -33,24 +36,36 @@ type HabitRow = GardenHabit & {
   plant_species: PlantSpeciesId;
   status: HabitStatus;
   goal_text: string | null;
+  goal_note: string | null;
   goal_outcome: GoalOutcome | null;
   goal_outcome_note: string | null;
+  kind: HabitKind;
+  daily_amount: number;
+  slot_index: number | null;
+  archived_at: string | null;
 };
 
 type HabitConfiguration = {
   name: string;
+  kind: HabitKind;
+  dailyAmount: number;
   difficulty: Difficulty;
   durationType: DurationType;
   startDate: string;
   endDate: string | null;
   plantSpecies: PlantSpeciesId;
   goalText: string | null;
+  goalNote: string | null;
 };
 
 type GuestHabit = HabitConfiguration & {
   id: string;
   createdAt: string;
   completions: string[];
+  kind: HabitKind;
+  dailyAmount: number;
+  slotIndex: number | null;
+  archivedAt: string | null;
   growthTotal: number;
   status: HabitStatus;
   goalOutcome: GoalOutcome | null;
@@ -120,8 +135,9 @@ function getHabit(
   return database
     .prepare(
       `SELECT id, name, created_at, growth_total, difficulty, duration_type,
-              start_date, end_date, plant_species, status, goal_text,
-              goal_outcome, goal_outcome_note
+              start_date, end_date, plant_species, status, goal_text, goal_note,
+              goal_outcome, goal_outcome_note, kind, daily_amount, slot_index,
+              archived_at
        FROM habits WHERE id = ? AND user_id = ?`,
     )
     .get(id, userId) as HabitRow | undefined;
@@ -174,8 +190,13 @@ function toHabitResponse(
     plantSpecies: habit.plant_species,
     status: habit.status,
     goalText: habit.goal_text,
+    goalNote: habit.goal_note,
     goalOutcome: habit.goal_outcome,
     goalOutcomeNote: habit.goal_outcome_note,
+    kind: habit.kind,
+    dailyAmount: habit.daily_amount,
+    slotIndex: habit.slot_index,
+    archivedAt: habit.archived_at,
     completionNotes: getCompletionNotes(database, habit.id, userId),
   };
 }
@@ -199,8 +220,13 @@ function toGardenHabit(
     plantSpecies: response.plantSpecies,
     status: response.status,
     goalText: response.goalText,
+    goalNote: response.goalNote,
     goalOutcome: response.goalOutcome,
     goalOutcomeNote: response.goalOutcomeNote,
+    kind: response.kind,
+    dailyAmount: response.dailyAmount,
+    slotIndex: response.slotIndex,
+    archivedAt: response.archivedAt,
     completionNotes: response.completionNotes,
   };
 }
@@ -224,15 +250,68 @@ function refreshHabitLifecycle(
 
   database
     .prepare(
-      `UPDATE habits SET status = ?, goal_outcome = ?
+      `UPDATE habits SET status = ?, goal_outcome = ?,
+                         slot_index = CASE WHEN ? = 'active' THEN slot_index ELSE NULL END
        WHERE id = ? AND user_id = ?`,
     )
-    .run(lifecycle.status, lifecycle.goalOutcome, habit.id, userId);
+    .run(
+      lifecycle.status,
+      lifecycle.goalOutcome,
+      lifecycle.status,
+      habit.id,
+      userId,
+    );
   return {
     ...habit,
     status: lifecycle.status,
     goal_outcome: lifecycle.goalOutcome,
+    slot_index: lifecycle.status === "active" ? habit.slot_index : null,
   };
+}
+
+function getAvailableHabitSlot(
+  database: SqliteDatabase,
+  userId: string,
+  difficulty: Difficulty,
+  kind: HabitKind = "habit",
+): { slotIndex: number } | { error: string } {
+  const rows = database
+    .prepare(
+      `SELECT id, name, created_at, growth_total, difficulty, duration_type,
+              start_date, end_date, plant_species, status, goal_text, goal_note,
+              goal_outcome, goal_outcome_note, kind, daily_amount, slot_index,
+              archived_at
+       FROM habits WHERE user_id = ? ORDER BY created_at, id`,
+    )
+    .all(userId) as HabitRow[];
+  const currentHabits = rows.map((habit) =>
+    refreshHabitLifecycle(database, habit, userId),
+  );
+  const capacityError = getHabitCapacityError(
+    currentHabits,
+    kind,
+    difficulty,
+  );
+  if (capacityError) return { error: capacityError };
+
+  const slotIndex = getFirstAvailableSlot(
+    currentHabits.map((habit) => ({
+      kind: habit.kind,
+      difficulty: habit.difficulty,
+      slotIndex: habit.slot_index,
+      status: habit.status,
+    })),
+    kind,
+    difficulty,
+  );
+  return slotIndex === null
+    ? {
+        error:
+          kind === "savings"
+            ? "Your savings row is full. Finish or archive a plant to make room."
+            : `Your ${difficulty} rows are full. Finish or archive a plant to make room.`,
+      }
+    : { slotIndex };
 }
 
 function getHabitConfiguration(
@@ -242,6 +321,72 @@ function getHabitConfiguration(
   if (!isRecord(body)) return { error: "Enter the habit details to continue." };
 
   const name = getHabitName({ name: body.name ?? fallbackName });
+  const kind = body.kind ?? "habit";
+  if (kind !== "habit" && kind !== "savings") {
+    return { error: "Choose a habit or savings goal." };
+  }
+  if (kind === "savings") {
+    const rawAmount =
+      body.dailyAmount === undefined
+        ? GARDEN_RULES.savings.defaultDailyAmount
+        : body.dailyAmount;
+    const startDate =
+      typeof body.startDate === "string"
+        ? body.startDate
+        : body.startDate === undefined
+          ? getTodayString()
+          : "";
+    const today = getTodayString();
+    const startDifference =
+      typeof startDate === "string"
+        ? getCalendarDayDifference(today, startDate)
+        : null;
+    const tolerance = GARDEN_RULES.dates.serverCompletionToleranceDays;
+    if (
+      !name ||
+      typeof rawAmount !== "number" ||
+      !Number.isInteger(rawAmount) ||
+      rawAmount < GARDEN_RULES.savings.minimumDailyAmount ||
+      rawAmount > GARDEN_RULES.savings.maximumDailyAmount
+    ) {
+      return {
+        error: `Choose a whole daily amount from ₹${GARDEN_RULES.savings.minimumDailyAmount} to ₹${GARDEN_RULES.savings.maximumDailyAmount}.`,
+      };
+    }
+    if (
+      (body.difficulty !== undefined && body.difficulty !== "easy") ||
+      (body.durationType !== undefined &&
+        body.durationType !== "ongoing") ||
+      (body.endDate !== undefined && body.endDate !== null) ||
+      (typeof body.goalText === "string" && body.goalText.trim()) ||
+      (typeof body.goalNote === "string" && body.goalNote.trim())
+    ) {
+      return {
+        error: "Savings goals are ongoing and do not use a difficulty or written goal.",
+      };
+    }
+    if (
+      startDifference === null ||
+      Math.abs(startDifference) > tolerance
+    ) {
+      return { error: "Start this savings goal today, using your local date." };
+    }
+    return {
+      habit: {
+        name,
+        kind,
+        dailyAmount: rawAmount,
+        difficulty: "easy",
+        durationType: "ongoing",
+        startDate,
+        endDate: null,
+        plantSpecies: getDefaultSpecies("easy"),
+        goalText: null,
+        goalNote: null,
+      },
+    };
+  }
+
   const difficulty = body.difficulty ?? "easy";
   const durationType = body.durationType ?? "ongoing";
   const startDate = body.startDate ?? getTodayString();
@@ -252,6 +397,7 @@ function getHabitConfiguration(
       ? getDefaultSpecies(difficulty)
       : "");
   const goalText = body.goalText ?? null;
+  const goalNote = body.goalNote ?? null;
 
   if (
     !name ||
@@ -260,7 +406,8 @@ function getHabitConfiguration(
     typeof startDate !== "string" ||
     (endDate !== null && typeof endDate !== "string") ||
     typeof plantSpecies !== "string" ||
-    (goalText !== null && typeof goalText !== "string")
+    (goalText !== null && typeof goalText !== "string") ||
+    (goalNote !== null && typeof goalNote !== "string")
   ) {
     return { error: "Check the habit details and try again." };
   }
@@ -273,6 +420,7 @@ function getHabitConfiguration(
     endDate,
     plantSpecies,
     goalText: typeof goalText === "string" ? goalText.trim() || null : null,
+    goalNote: typeof goalNote === "string" ? goalNote.trim() || null : null,
   };
   const validation = validateDifficultyRules(normalizedHabit);
   if (validation) return { error: validation };
@@ -292,12 +440,15 @@ function getHabitConfiguration(
   return {
     habit: {
       name,
+      kind,
+      dailyAmount: GARDEN_RULES.savings.defaultDailyAmount,
       difficulty: difficulty as Difficulty,
       durationType: durationType as DurationType,
       startDate,
       endDate,
       plantSpecies: plantSpecies as PlantSpeciesId,
       goalText: normalizedHabit.goalText,
+      goalNote: normalizedHabit.goalNote,
     },
   };
 }
@@ -326,9 +477,6 @@ function validateGuestImport(
 
   const record = body as Record<string, unknown>;
   const inputHabits = record.habits as unknown[];
-  if (inputHabits.length > securityConfig.habits.maximumPerUser) {
-    return { error: "A garden can include up to 100 habits." };
-  }
   if (
     typeof record.growthTotals !== "object" ||
     record.growthTotals === null ||
@@ -340,6 +488,13 @@ function validateGuestImport(
   const habits: GuestHabit[] = [];
   const habitIds = new Set<string>();
   let totalCompletions = 0;
+  const activeByDifficulty: Record<Difficulty, number> = {
+    easy: 0,
+    medium: 0,
+    hard: 0,
+  };
+  let activeSavings = 0;
+  let activeTotal = 0;
 
   for (const inputHabit of inputHabits) {
     if (
@@ -397,13 +552,15 @@ function validateGuestImport(
         ? getDefaultSpecies(difficulty)
         : "");
     const goalText = habit.goalText ?? null;
+    const goalNote = habit.goalNote ?? null;
     if (
       typeof difficulty !== "string" ||
       typeof durationType !== "string" ||
       typeof startDate !== "string" ||
       (endDate !== null && typeof endDate !== "string") ||
       typeof plantSpecies !== "string" ||
-      (goalText !== null && typeof goalText !== "string")
+      (goalText !== null && typeof goalText !== "string") ||
+      (goalNote !== null && typeof goalNote !== "string")
     ) {
       return { error: "A habit's garden settings could not be read." };
     }
@@ -416,8 +573,27 @@ function validateGuestImport(
       endDate,
       plantSpecies,
       goalText: typeof goalText === "string" ? goalText.trim() || null : null,
+      goalNote: typeof goalNote === "string" ? goalNote.trim() || null : null,
     };
-    const validation = validateDifficultyRules(configuration);
+    if (
+      configuration.goalText !== null &&
+      configuration.goalText.length >
+        GARDEN_RULES.text.maximumStoredLegacyGoalTextLength
+    ) {
+      return { error: "A saved goal is longer than this garden can import." };
+    }
+    const validation = validateDifficultyRules({
+      ...configuration,
+      goalText:
+        configuration.goalText !== null &&
+        configuration.goalText.length >
+          GARDEN_RULES.text.maximumGoalTextLength
+          ? configuration.goalText.slice(
+              0,
+              GARDEN_RULES.text.maximumGoalTextLength,
+            )
+          : configuration.goalText,
+    });
     if (validation) return { error: validation };
 
     if (!getValidDate(startDate)) {
@@ -436,6 +612,10 @@ function validateGuestImport(
     }
 
     const status = habit.status ?? "active";
+    const kind = habit.kind ?? "habit";
+    const dailyAmount =
+      habit.dailyAmount ?? GARDEN_RULES.savings.defaultDailyAmount;
+    const archivedAt = habit.archivedAt ?? null;
     const goalOutcome =
       habit.goalOutcome ??
       (difficulty === "hard" ? "pending" : null);
@@ -448,9 +628,33 @@ function validateGuestImport(
         goalOutcome !== "pending" &&
         goalOutcome !== "reached" &&
         goalOutcome !== "not_reached") ||
-      (goalOutcomeNote !== null && typeof goalOutcomeNote !== "string")
+      (goalOutcomeNote !== null && typeof goalOutcomeNote !== "string") ||
+      (kind !== "habit" && kind !== "savings") ||
+      typeof dailyAmount !== "number" ||
+      !Number.isInteger(dailyAmount) ||
+      dailyAmount <= 0 ||
+      dailyAmount > GARDEN_RULES.savings.maximumDailyAmount ||
+      (archivedAt !== null &&
+        (typeof archivedAt !== "string" ||
+          !Number.isFinite(Date.parse(archivedAt))))
+      ||
+      (status === "active" && archivedAt !== null)
     ) {
       return { error: "A habit's saved goal outcome could not be read." };
+    }
+    if (
+      kind === "savings" &&
+      (difficulty !== "easy" ||
+        durationType !== "ongoing" ||
+        endDate !== null ||
+        status !== "active" ||
+        archivedAt !== null ||
+        configuration.goalText !== null ||
+        configuration.goalNote !== null)
+    ) {
+      return {
+        error: "Savings goals must be ongoing and cannot have a difficulty or written goal.",
+      };
     }
     if (
       (difficulty === "hard" &&
@@ -460,6 +664,35 @@ function validateGuestImport(
       (difficulty !== "hard" && goalOutcome !== null)
     ) {
       return { error: "A habit's saved goal outcome is inconsistent." };
+    }
+    if (status === "active") {
+      activeTotal += 1;
+      if (activeTotal > GARDEN_RULES.limits.maximumActiveHabits) {
+        return {
+          error: `A garden can include up to ${GARDEN_RULES.limits.maximumActiveHabits} active plants.`,
+        };
+      }
+      if (kind === "habit") {
+        const difficultyKey = difficulty as Difficulty;
+        activeByDifficulty[difficultyKey] += 1;
+        if (
+          activeByDifficulty[difficultyKey] >
+          GARDEN_RULES.limits.activeHabitCaps[difficultyKey]
+        ) {
+          return {
+            error: `Your ${difficultyKey} rows are full. Finish or archive a plant to make room.`,
+          };
+        }
+      } else {
+        activeSavings += 1;
+        if (
+          activeSavings > GARDEN_RULES.limits.activeHabitCaps.savings
+        ) {
+          return {
+            error: "Your savings row is full. Finish or archive a plant to make room.",
+          };
+        }
+      }
     }
     const trimmedOutcomeNote =
       typeof goalOutcomeNote === "string" ? goalOutcomeNote.trim() : null;
@@ -517,9 +750,14 @@ function validateGuestImport(
       endDate,
       plantSpecies: plantSpecies as PlantSpeciesId,
       goalText: configuration.goalText,
+      goalNote: configuration.goalNote,
       status,
       goalOutcome: goalOutcome as GoalOutcome | null,
       goalOutcomeNote: trimmedOutcomeNote,
+      kind,
+      dailyAmount,
+      slotIndex: null,
+      archivedAt,
       completionNotes,
     });
   }
@@ -580,12 +818,45 @@ function createHabitsRouter(database: SqliteDatabase): Router {
           return "id-conflict";
         }
 
+        const sortedHabits = [...validated.habits].sort(
+          (left, right) =>
+            left.createdAt.localeCompare(right.createdAt) ||
+            left.id.localeCompare(right.id),
+        );
+        const slotOccupants: Array<{
+          kind: HabitKind;
+          difficulty: Difficulty;
+          slotIndex: number | null;
+          status: HabitStatus;
+        }> = [];
+        const slotAssignments = new Map<string, number | null>();
+        for (const habit of sortedHabits) {
+          if (habit.status !== "active") {
+            slotAssignments.set(habit.id, null);
+            continue;
+          }
+          const slotIndex = getFirstAvailableSlot(
+            slotOccupants,
+            habit.kind,
+            habit.difficulty,
+          );
+          if (slotIndex === null) return "capacity";
+          slotAssignments.set(habit.id, slotIndex);
+          slotOccupants.push({
+            kind: habit.kind,
+            difficulty: habit.difficulty,
+            slotIndex,
+            status: "active",
+          });
+        }
+
         const insertHabit = database.prepare(
           `INSERT INTO habits
              (id, user_id, name, created_at, growth_total, difficulty,
               duration_type, start_date, end_date, plant_species, status,
-              goal_text, goal_outcome, goal_outcome_note)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              goal_text, goal_note, goal_outcome, goal_outcome_note, kind,
+              daily_amount, slot_index, archived_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         );
         const insertCompletion = database.prepare(
           `INSERT INTO completions (habit_id, user_id, date, created_at, note)
@@ -605,8 +876,13 @@ function createHabitsRouter(database: SqliteDatabase): Router {
             habit.plantSpecies,
             habit.status,
             habit.goalText,
+            habit.goalNote,
             habit.goalOutcome,
             habit.goalOutcomeNote,
+            habit.kind,
+            habit.dailyAmount,
+            slotAssignments.get(habit.id) ?? null,
+            habit.archivedAt,
           );
           for (const date of habit.completions) {
             insertCompletion.run(
@@ -650,6 +926,12 @@ function createHabitsRouter(database: SqliteDatabase): Router {
       });
       return;
     }
+    if (result === "capacity") {
+      response.status(400).json({
+        message: "Some garden slots are already full. Review the active plants and try again.",
+      });
+      return;
+    }
     response.json({
       imported: result === "imported",
       reason: result === "imported" ? undefined : result,
@@ -669,7 +951,8 @@ function createHabitsRouter(database: SqliteDatabase): Router {
           .prepare(
             `SELECT id, name, created_at, growth_total, difficulty,
                     duration_type, start_date, end_date, plant_species, status,
-                    goal_text, goal_outcome, goal_outcome_note
+                    goal_text, goal_note, goal_outcome, goal_outcome_note,
+                    kind, daily_amount, slot_index, archived_at
              FROM habits WHERE user_id = ? ORDER BY created_at, id`,
           )
           .all(userId) as HabitRow[];
@@ -702,17 +985,21 @@ function createHabitsRouter(database: SqliteDatabase): Router {
     const createdAt = new Date().toISOString();
     const inserted = database
       .transaction(() => {
-        const count = database
-          .prepare("SELECT count(*) AS count FROM habits WHERE user_id = ?")
-          .get(userId) as { count: number };
-        if (count.count >= securityConfig.habits.maximumPerUser) return false;
+        const available = getAvailableHabitSlot(
+          database,
+          userId,
+          configuration.habit.difficulty,
+          configuration.habit.kind,
+        );
+        if ("error" in available) return available;
         database
           .prepare(
             `INSERT INTO habits
                (id, user_id, name, created_at, growth_total, difficulty,
                 duration_type, start_date, end_date, plant_species, status,
-                goal_text, goal_outcome)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+                goal_text, goal_note, goal_outcome, kind, daily_amount,
+                slot_index, archived_at)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?, NULL)`,
           )
           .run(
             id,
@@ -725,15 +1012,19 @@ function createHabitsRouter(database: SqliteDatabase): Router {
             configuration.habit.endDate,
             configuration.habit.plantSpecies,
             configuration.habit.goalText,
+            configuration.habit.goalNote,
             configuration.habit.difficulty === "hard" ? "pending" : null,
+            configuration.habit.kind,
+            configuration.habit.dailyAmount,
+            available.slotIndex,
           );
-        return true;
+        return { slotIndex: available.slotIndex };
       })
       .immediate();
 
-    if (!inserted) {
+    if ("error" in inserted) {
       response.status(400).json({
-        message: "Your garden is full. You can have up to 100 habits.",
+        message: inserted.error,
       });
       return;
     }
@@ -845,7 +1136,7 @@ function createHabitsRouter(database: SqliteDatabase): Router {
             database
               .prepare(
                 `UPDATE habits SET status = ?, goal_outcome = ?,
-                                   goal_outcome_note = ?
+                                   goal_outcome_note = ?, slot_index = NULL
                  WHERE id = ? AND user_id = ? AND status = 'active'
                    AND goal_outcome = 'pending'`,
               )
@@ -908,6 +1199,12 @@ function createHabitsRouter(database: SqliteDatabase): Router {
       response.status(400).json({ message: configuration.error });
       return;
     }
+    if (configuration.habit.kind !== "habit") {
+      response.status(400).json({
+        message: "A savings rose can only be planted from the savings goal option.",
+      });
+      return;
+    }
 
     const newId = randomUUID();
     const createdAt = new Date().toISOString();
@@ -917,20 +1214,21 @@ function createHabitsRouter(database: SqliteDatabase): Router {
         if (!current) return "not-found";
         const habit = refreshHabitLifecycle(database, current, userId);
         if (habit.status !== "withered") return "not-withered";
-        const count = database
-          .prepare("SELECT count(*) AS count FROM habits WHERE user_id = ?")
-          .get(userId) as { count: number };
-        if (count.count >= securityConfig.habits.maximumPerUser) {
-          return "limit";
-        }
+        const available = getAvailableHabitSlot(
+          database,
+          userId,
+          configuration.habit.difficulty,
+        );
+        if ("error" in available) return available;
 
         database
           .prepare(
             `INSERT INTO habits
                (id, user_id, name, created_at, growth_total, difficulty,
                 duration_type, start_date, end_date, plant_species, status,
-                goal_text, goal_outcome)
-             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+                goal_text, goal_note, goal_outcome, kind, daily_amount,
+                slot_index, archived_at)
+             VALUES (?, ?, ?, ?, 0, ?, ?, ?, ?, ?, 'active', ?, ?, ?, 'habit', 10, ?, NULL)`,
           )
           .run(
             newId,
@@ -943,7 +1241,9 @@ function createHabitsRouter(database: SqliteDatabase): Router {
             configuration.habit.endDate,
             configuration.habit.plantSpecies,
             configuration.habit.goalText,
+            configuration.habit.goalNote,
             configuration.habit.difficulty === "hard" ? "pending" : null,
+            available.slotIndex,
           );
         return "created";
       })
@@ -959,9 +1259,9 @@ function createHabitsRouter(database: SqliteDatabase): Router {
       });
       return;
     }
-    if (result === "limit") {
+    if (typeof result === "object" && result !== null && "error" in result) {
       response.status(400).json({
-        message: "Your garden is full. You can have up to 100 habits.",
+        message: result.error,
       });
       return;
     }
@@ -971,6 +1271,61 @@ function createHabitsRouter(database: SqliteDatabase): Router {
       return;
     }
     response.status(201).json({ habit: toHabitResponse(database, habit, userId) });
+  });
+
+  router.post("/:id/archive", (request, response) => {
+    const userId = getUserId(response);
+    if (!userId) {
+      response.status(401).json({ message: "Please sign in to continue." });
+      return;
+    }
+    const id = request.params.id;
+    const archived = isHabitId(id)
+      ? database
+          .prepare(
+            `UPDATE habits SET archived_at = COALESCE(archived_at, ?)
+             WHERE id = ? AND user_id = ? AND status = 'completed'`,
+          )
+          .run(new Date().toISOString(), id, userId).changes
+      : 0;
+    if (archived !== 1) {
+      notFound(response);
+      return;
+    }
+    const habit = getHabit(database, id, userId);
+    if (!habit) {
+      notFound(response);
+      return;
+    }
+    response.json({ habit: toHabitResponse(database, habit, userId) });
+  });
+
+  router.post("/:id/restore", (request, response) => {
+    const userId = getUserId(response);
+    if (!userId) {
+      response.status(401).json({ message: "Please sign in to continue." });
+      return;
+    }
+    const id = request.params.id;
+    const restored = isHabitId(id)
+      ? database
+          .prepare(
+            `UPDATE habits SET archived_at = NULL
+             WHERE id = ? AND user_id = ? AND status = 'completed'
+               AND archived_at IS NOT NULL`,
+          )
+          .run(id, userId).changes
+      : 0;
+    if (restored !== 1) {
+      notFound(response);
+      return;
+    }
+    const habit = getHabit(database, id, userId);
+    if (!habit) {
+      notFound(response);
+      return;
+    }
+    response.json({ habit: toHabitResponse(database, habit, userId) });
   });
 
   router.delete("/:id", (request, response) => {

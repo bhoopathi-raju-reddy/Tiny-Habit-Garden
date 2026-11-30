@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import express from "express";
 import helmet from "helmet";
 import { config } from "./config.js";
@@ -9,6 +11,9 @@ import { securityConfig } from "./securityConfig.js";
 export function createApp(
   database: SqliteDatabase,
   authDependencies: AuthDependencies = {},
+  frontendDirectory: string | null = config.isProduction
+    ? resolve(process.cwd(), "dist")
+    : null,
 ) {
   const app = express();
 
@@ -96,6 +101,19 @@ export function createApp(
       response.status(errorStatus).json({ message });
     },
   );
+
+  if (
+    frontendDirectory &&
+    existsSync(resolve(frontendDirectory, "index.html"))
+  ) {
+    const indexFile = resolve(frontendDirectory, "index.html");
+    app.use(express.static(frontendDirectory, { index: false }));
+    app.get(/^(?!\/api(?:\/|$)).*/, (_request, response, next) => {
+      response.sendFile(indexFile, (error) => {
+        if (error) next(error);
+      });
+    });
+  }
 
   return app;
 }

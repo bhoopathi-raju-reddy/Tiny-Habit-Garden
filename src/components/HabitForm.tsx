@@ -18,6 +18,8 @@ type HabitFormProps = {
   submitLabel?: string;
   idPrefix?: string;
   onCancel?: () => void;
+  savingsExists?: boolean;
+  allowSavings?: boolean;
 };
 
 function getMinimumTimedDays(difficulty: Difficulty): number {
@@ -45,8 +47,14 @@ export default function HabitForm({
   submitLabel = "Add habit",
   idPrefix = "habit",
   onCancel,
+  savingsExists = false,
+  allowSavings = true,
 }: HabitFormProps) {
   const [name, setName] = useState(initialName);
+  const [kind, setKind] = useState<"habit" | "savings">("habit");
+  const [dailyAmount, setDailyAmount] = useState(
+    String(GARDEN_RULES.savings.defaultDailyAmount),
+  );
   const [difficulty, setDifficulty] = useState<Difficulty>("easy");
   const [durationType, setDurationType] = useState<"ongoing" | "time_limited">(
     "ongoing",
@@ -54,24 +62,56 @@ export default function HabitForm({
   const [endDate, setEndDate] = useState(() => getMinimumEndDate("medium"));
   const [plantSpecies, setPlantSpecies] = useState(getDefaultSpecies("easy"));
   const [goalText, setGoalText] = useState("");
+  const [goalNote, setGoalNote] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const parsedAmount = Number(dailyAmount);
+    if (
+      kind === "savings" &&
+      (!Number.isInteger(parsedAmount) ||
+        parsedAmount < GARDEN_RULES.savings.minimumDailyAmount ||
+        parsedAmount > GARDEN_RULES.savings.maximumDailyAmount)
+    ) {
+      setError(
+        `Choose a whole daily amount from ₹${GARDEN_RULES.savings.minimumDailyAmount} to ₹${GARDEN_RULES.savings.maximumDailyAmount}.`,
+      );
+      setNotice("");
+      return;
+    }
+
     setBusy(true);
     let result: HabitActionResult;
     try {
-      result = await onAdd({
-        name,
-        difficulty,
-        durationType,
-        startDate: getTodayString(),
-        endDate: durationType === "time_limited" ? endDate : null,
-        plantSpecies,
-        goalText: difficulty === "hard" ? goalText : null,
-      });
+      result = await onAdd(
+        kind === "savings"
+          ? {
+              name,
+              kind,
+              dailyAmount: parsedAmount,
+              difficulty: "easy",
+              durationType: "ongoing",
+              startDate: getTodayString(),
+              endDate: null,
+              plantSpecies: getDefaultSpecies("easy"),
+              goalText: null,
+              goalNote: null,
+            }
+          : {
+              name,
+              kind,
+              difficulty,
+              durationType,
+              startDate: getTodayString(),
+              endDate: durationType === "time_limited" ? endDate : null,
+              plantSpecies,
+              goalText: difficulty === "hard" ? goalText : null,
+              goalNote: difficulty === "hard" ? goalNote : null,
+            },
+      );
     } catch {
       setError("Your habit couldn't be saved. Please try again.");
       setNotice("");
@@ -88,6 +128,7 @@ export default function HabitForm({
 
     setName("");
     setGoalText("");
+    setGoalNote("");
     setError("");
     setNotice(result.warning ?? "A new little habit has been planted.");
     setBusy(false);
@@ -116,6 +157,7 @@ export default function HabitForm({
   const speciesId = `${idPrefix}-species`;
   const dateId = `${idPrefix}-end-date`;
   const goalId = `${idPrefix}-goal`;
+  const goalNoteId = `${idPrefix}-goal-note`;
   const errorId = `${idPrefix}-error`;
 
   return (
@@ -125,7 +167,11 @@ export default function HabitForm({
       onKeyDown={handleFormKeyDown}
       noValidate
     >
-      <label htmlFor={nameId}>What tiny habit would you like to grow?</label>
+      <label className="habit-form-title" htmlFor={nameId}>
+        {kind === "savings"
+          ? "What would you like to grow?"
+          : "What tiny habit would you like to grow?"}
+      </label>
       <div className="habit-form-row">
         <input
           id={nameId}
@@ -147,6 +193,61 @@ export default function HabitForm({
       </div>
 
       <div className="habit-form-options">
+        <label htmlFor={`${idPrefix}-kind`}>
+          Goal type
+          <select
+            id={`${idPrefix}-kind`}
+            value={kind}
+            onChange={(event) => {
+              if (event.target.value === "habit") {
+                setKind("habit");
+              } else if (event.target.value === "savings" && !savingsExists) {
+                setKind("savings");
+                setDifficulty("easy");
+                setDurationType("ongoing");
+                setPlantSpecies(getDefaultSpecies("easy"));
+                setGoalText("");
+                setGoalNote("");
+              }
+              setError("");
+              setNotice("");
+            }}
+          >
+            <option value="habit">Growing habit</option>
+            {allowSavings && (
+              <option value="savings" disabled={savingsExists}>
+                {savingsExists
+                  ? "Savings goal (already planted)"
+                  : "Savings goal"}
+              </option>
+            )}
+          </select>
+        </label>
+
+        {kind === "savings" ? (
+          <label
+            className="habit-form-control savings-amount-control"
+            htmlFor={`${idPrefix}-daily-amount`}
+          >
+            Daily amount to save
+            <span className="savings-amount-input">
+              <span aria-hidden="true">₹</span>
+              <input
+                id={`${idPrefix}-daily-amount`}
+                type="number"
+                min={GARDEN_RULES.savings.minimumDailyAmount}
+                max={GARDEN_RULES.savings.maximumDailyAmount}
+                step="1"
+                value={dailyAmount}
+                onChange={(event) => {
+                  setDailyAmount(event.target.value);
+                  setError("");
+                }}
+              />
+            </span>
+          </label>
+        ) : (
+          <>
         <label htmlFor={difficultyId}>
           Difficulty
           <select
@@ -191,29 +292,51 @@ export default function HabitForm({
           </label>
         )}
 
-        <label htmlFor={speciesId}>
-          Plant
-          <select
-            id={speciesId}
-            value={plantSpecies}
-            onChange={(event) => {
-              if (isAllowedSpecies(difficulty, event.target.value)) {
-                setPlantSpecies(event.target.value);
-              }
+        <div className="habit-form-plant-picker">
+          <label htmlFor={speciesId}>
+            Plant
+            <select
+              id={speciesId}
+              value={plantSpecies}
+              onChange={(event) => {
+                if (isAllowedSpecies(difficulty, event.target.value)) {
+                  setPlantSpecies(event.target.value);
+                }
+              }}
+            >
+              {species.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button
+            className="text-button habit-surprise-button"
+            type="button"
+            onClick={() => {
+              const choices = species.filter(
+                (item) => item.id !== plantSpecies,
+              );
+              const choice =
+                choices[Math.floor(Math.random() * choices.length)] ??
+                species[0];
+              if (!choice) return;
+              setPlantSpecies(choice.id);
+              setNotice(`A surprise ${choice.name} is ready to grow.`);
+              setError("");
             }}
           >
-            {species.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.name}
-              </option>
-            ))}
-          </select>
-        </label>
+            Surprise me
+          </button>
+        </div>
+          </>
+        )}
       </div>
 
-      {durationType === "time_limited" && (
+      {kind === "habit" && durationType === "time_limited" && (
         <label className="habit-form-control" htmlFor={dateId}>
-          Goal end date
+          Deadline
           <input
             id={dateId}
             type="date"
@@ -224,25 +347,45 @@ export default function HabitForm({
           {difficulty !== "easy" && (
             <span className="form-help">
               {difficulty === "medium"
-                ? `Medium goals need at least ${GARDEN_RULES.duration.minimumTimedDays.medium} days.`
-                : `Hard goals need at least ${GARDEN_RULES.duration.minimumTimedDays.hard} days.`}
+                ? `Medium goals need at least ${GARDEN_RULES.duration.minimumTimedDays.medium} days, counting today.`
+                : `Hard goals need at least ${GARDEN_RULES.duration.minimumTimedDays.hard} days, counting today.`}
             </span>
           )}
         </label>
       )}
 
-      {difficulty === "hard" && (
+      {kind === "habit" && difficulty === "hard" && (
         <label className="habit-form-control" htmlFor={goalId}>
-          What would reaching this goal mean to you?
-          <textarea
+          Your goal (required)
+          <input
             id={goalId}
+            type="text"
             value={goalText}
             maxLength={GARDEN_RULES.text.maximumGoalTextLength}
+            required
             onChange={(event) => setGoalText(event.target.value)}
-            placeholder="A short, kind promise to yourself"
+            placeholder="e.g. Build a steady reading habit"
           />
           <span className="form-help">
             {goalText.length}/{GARDEN_RULES.text.maximumGoalTextLength}
+          </span>
+        </label>
+      )}
+
+      {kind === "habit" && difficulty === "hard" && (
+        <label className="habit-form-control" htmlFor={goalNoteId}>
+          Goal note{" "}
+          {GARDEN_RULES.goals.goalNoteRequired ? "(required)" : "(optional)"}
+          <textarea
+            id={goalNoteId}
+            value={goalNote}
+            maxLength={GARDEN_RULES.text.maximumGoalNoteLength}
+            required={GARDEN_RULES.goals.goalNoteRequired}
+            onChange={(event) => setGoalNote(event.target.value)}
+            placeholder="Add a little context or a kind reminder to yourself"
+          />
+          <span className="form-help">
+            {goalNote.length}/{GARDEN_RULES.text.maximumGoalNoteLength}
           </span>
         </label>
       )}

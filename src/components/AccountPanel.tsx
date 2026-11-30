@@ -167,10 +167,12 @@ export default function AccountPanel({
   const showPassword = page === "login" || page === "signup" || page === "reset";
 
   return (
-    <main className="account-layout">
-      <section className="account-panel panel" aria-labelledby="account-title">
+    <main className="account-layout" id="page-content" tabIndex={-1}>
+      <section className="account-panel panel" aria-labelledby="page-title">
         <p className="eyebrow">A little garden, wherever you go</p>
-        <h1 id="account-title">{text.title}</h1>
+        <h1 id="page-title" tabIndex={-1}>
+          {text.title}
+        </h1>
         <p className="account-description">{text.description}</p>
 
         {(page === "login" ||

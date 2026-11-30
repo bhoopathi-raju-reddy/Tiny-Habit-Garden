@@ -98,6 +98,59 @@ afterEach(async () => {
 });
 
 describe("one-time guest garden import", () => {
+  it("applies active tier caps while retaining terminal memories", async () => {
+    await startTestServer();
+    const cookie = await createVerifiedAccount();
+    const today = getTodayString();
+    const habits = Array.from({ length: 61 }, (_, index) => ({
+      id: randomUUID(),
+      name: `Easy ${index}`,
+      createdAt: new Date().toISOString(),
+      completions: [],
+      growthTotal: 0,
+      difficulty: "easy",
+      durationType: "ongoing",
+      startDate: today,
+      endDate: null,
+      plantSpecies: "tulsi",
+      status: "active",
+    }));
+    const growthTotals = Object.fromEntries(
+      habits.map((habit) => [habit.id, habit.growthTotal]),
+    );
+
+    const overCap = await apiRequest(
+      "/api/habits/import",
+      "POST",
+      { habits, growthTotals },
+      cookie,
+    );
+    expect(overCap.status).toBe(400);
+    expect(await overCap.json()).toMatchObject({
+      message: "Your easy rows are full. Finish or archive a plant to make room.",
+    });
+
+    habits[habits.length - 1].status = "completed";
+    const withMemory = await apiRequest(
+      "/api/habits/import",
+      "POST",
+      { habits, growthTotals },
+      cookie,
+    );
+    expect(withMemory.status).toBe(200);
+    expect(await withMemory.json()).toMatchObject({ imported: true });
+    expect(
+      database?.prepare("SELECT COUNT(*) AS count FROM habits").get(),
+    ).toEqual({ count: 61 });
+    expect(
+      database
+        ?.prepare(
+          "SELECT COUNT(*) AS count FROM habits WHERE status = 'active' AND difficulty = 'easy'",
+        )
+        .get(),
+    ).toEqual({ count: 60 });
+  });
+
   it("imports a garden once, preserving IDs, completions, and growth", async () => {
     await startTestServer();
     const cookie = await createVerifiedAccount();
@@ -142,6 +195,50 @@ describe("one-time guest garden import", () => {
         .pluck()
         .get(),
     ).toBeTruthy();
+  });
+
+  it("imports a savings rose with its amount and unique savings slot", async () => {
+    await startTestServer();
+    const cookie = await createVerifiedAccount();
+    const id = randomUUID();
+    const today = getTodayString();
+    const savings = {
+      id,
+      name: "Save for books",
+      createdAt: new Date().toISOString(),
+      completions: [today],
+      growthTotal: 1,
+      kind: "savings",
+      dailyAmount: 35,
+      difficulty: "easy",
+      durationType: "ongoing",
+      startDate: today,
+      endDate: null,
+      plantSpecies: "tulsi",
+      status: "active",
+      goalText: null,
+      goalNote: null,
+      goalOutcome: null,
+      goalOutcomeNote: null,
+      archivedAt: null,
+      completionNotes: {},
+    };
+
+    const response = await apiRequest(
+      "/api/habits/import",
+      "POST",
+      { habits: [savings], growthTotals: { [id]: 1 } },
+      cookie,
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      database
+        ?.prepare(
+          "SELECT kind, daily_amount, slot_index FROM habits WHERE id = ?",
+        )
+        .get(id),
+    ).toEqual({ kind: "savings", daily_amount: 35, slot_index: 0 });
   });
 
   it("only accepts an import from the account's first verified session", async () => {
@@ -220,6 +317,49 @@ describe("one-time guest garden import", () => {
         startDate: today,
         plantSpecies: "rose-bush",
         completionNotes: { [today]: "A calm first check-in" },
+      },
+    });
+  });
+
+  it("imports a Hard goal note into its dedicated database field", async () => {
+    await startTestServer();
+    const cookie = await createVerifiedAccount();
+    const payload = createPayload();
+    const today = getTodayString();
+    const goalNote = "Read just a few pages after breakfast.";
+    const hardHabit = {
+      ...payload.habits[0],
+      difficulty: "hard",
+      durationType: "time_limited",
+      startDate: today,
+      endDate: addLocalDays(
+        today,
+        GARDEN_RULES.duration.minimumTimedDays.hard - 1,
+      ),
+      plantSpecies: "mango",
+      goalText: "Build a steady reading practice",
+      goalNote,
+      goalOutcome: "pending",
+      goalOutcomeNote: null,
+    };
+
+    const imported = await apiRequest(
+      "/api/habits/import",
+      "POST",
+      { ...payload, habits: [hardHabit] },
+      cookie,
+    );
+    expect(imported.status).toBe(200);
+    const result = await apiRequest(
+      `/api/habits/${hardHabit.id}`,
+      "GET",
+      undefined,
+      cookie,
+    );
+    expect(await result.json()).toMatchObject({
+      habit: {
+        goalText: "Build a steady reading practice",
+        goalNote,
       },
     });
   });

@@ -6,11 +6,16 @@ import {
 import { getTodayString } from "./habits";
 import {
   evaluateHabitStatus,
+  calculateSavingsPetals,
+  getCompletionsUntilNextMilestone,
   getDefaultSpecies,
+  getFirstAvailableSlot,
+  getHabitCapacityError,
   getGrowthStage,
   getHealthState,
   getInclusiveDayCount,
   getNextMilestone,
+  getPlantOrnaments,
   getProgress,
   getSpeciesForDifficulty,
   getTimeOfDaySlot,
@@ -64,6 +69,10 @@ function makeHabit(
     name: "Read a little",
     createdAt: `${startDate}T12:00:00.000Z`,
     completions: [],
+    kind: "habit",
+    dailyAmount: 10,
+    slotIndex: null,
+    archivedAt: null,
     growthTotal: 0,
     difficulty: "easy",
     durationType: "ongoing",
@@ -72,6 +81,7 @@ function makeHabit(
     plantSpecies: "tulsi",
     status: "active",
     goalText: null,
+    goalNote: null,
     goalOutcome: null,
     goalOutcomeNote: null,
     ...overrides,
@@ -94,6 +104,7 @@ function timedHabit(
     endDate,
     plantSpecies: getDefaultSpecies(difficulty),
     goalText: difficulty === "hard" ? "Build a steady new skill" : null,
+    goalNote: null,
     goalOutcome: difficulty === "hard" ? "pending" : null,
     completions: completionDatesFrom(startDate, completedDays),
     growthTotal: completedDays,
@@ -117,6 +128,62 @@ function makeTimedHabitWithRecentCompletions(
     growthTotal: completedDays,
   };
 }
+
+describe("stable garden slots", () => {
+  it("finds the first free active slot without moving existing assignments", () => {
+    const habits = [0, 1, 3].map((slotIndex) =>
+      makeHabit({ id: `habit-${slotIndex}`, slotIndex }),
+    );
+
+    expect(getFirstAvailableSlot(habits, "habit", "easy")).toBe(2);
+    expect(getFirstAvailableSlot(habits, "habit", "medium")).toBe(0);
+    expect(
+      getFirstAvailableSlot(
+        habits.map((habit) =>
+          habit.slotIndex === 1 ? { ...habit, status: "completed" } : habit,
+        ),
+        "habit",
+        "easy",
+      ),
+    ).toBe(1);
+    expect(habits.map((habit) => habit.slotIndex)).toEqual([0, 1, 3]);
+  });
+
+  it("counts only active habits toward tier and overall caps", () => {
+    const easyHabits = Array.from(
+      { length: GARDEN_RULES.limits.activeHabitCaps.easy },
+      (_, index) => makeHabit({ id: `easy-${index}`, slotIndex: index }),
+    );
+    expect(getHabitCapacityError(easyHabits, "habit", "easy")).toBe(
+      "Your easy rows are full. Finish or archive a plant to make room.",
+    );
+    expect(getHabitCapacityError(easyHabits, "habit", "medium")).toBeNull();
+    expect(
+      getHabitCapacityError(
+        [...easyHabits, makeHabit({ status: "completed" })],
+        "habit",
+        "easy",
+      ),
+    ).toBe("Your easy rows are full. Finish or archive a plant to make room.");
+    expect(
+      getHabitCapacityError(
+        Array.from(
+          { length: GARDEN_RULES.limits.maximumActiveHabits },
+          (_, index) => makeHabit({ id: `active-${index}` }),
+        ),
+        "habit",
+        "medium",
+      ),
+    ).toBe("Your garden is full. Finish or archive a plant to make room.");
+    expect(
+      getHabitCapacityError(
+        [makeHabit({ kind: "savings" })],
+        "savings",
+        null,
+      ),
+    ).toBe("Your savings row is full. Finish or archive a plant to make room.");
+  });
+});
 
 describe("health replay", () => {
   const boundaryCases: {
@@ -254,6 +321,7 @@ describe("duration, progress, and growth", () => {
       completions: [startDate, endDate],
       growthTotal: 2,
     });
+
     expect(getProgress(habit, endDate)).toEqual({
       completedDays: 2,
       totalDays: 46,
@@ -385,6 +453,138 @@ describe("duration, progress, and growth", () => {
   });
 });
 
+describe("deterministic final-stage ornaments", () => {
+  it("uses the same date-seeded decoration state after reloads", () => {
+    const first = getPlantOrnaments(
+      "habit-1",
+      "2026-03-21",
+      "mango",
+      "Big tree",
+      "healthy",
+    );
+    const second = getPlantOrnaments(
+      "habit-1",
+      "2026-03-21",
+      "mango",
+      "Big tree",
+      "healthy",
+    );
+
+    expect(first).toEqual(second);
+    expect(first?.kind).toBe("fruit");
+    expect(first?.visibleCount).toBeGreaterThan(0);
+  });
+
+  it("drops an ornament when a final-stage plant becomes thirsty", () => {
+    expect(
+      getPlantOrnaments(
+        "habit-1",
+        "2026-03-21",
+        "daisy",
+        "Bloom",
+        "thirsty",
+      ),
+    ).toEqual({ kind: "flower", visibleCount: 0, fallingCount: 1 });
+    expect(
+      getPlantOrnaments(
+        "habit-1",
+        "2026-03-21",
+        "daisy",
+        "Sprout",
+        "healthy",
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("savings rose petal replay", () => {
+  function savingsHabit(
+    completions: string[],
+    overrides: Partial<GardenHabit> = {},
+  ): GardenHabit {
+    return makeHabit({
+      kind: "savings",
+      dailyAmount: 25,
+      completions,
+      ...overrides,
+    });
+  }
+
+  it("does not restore a petal after only one day following a miss", () => {
+    const today = shiftDate(startDate, GARDEN_RULES.calendar.dayIncrement);
+    const state = calculateSavingsPetals(savingsHabit([today]), today);
+
+    expect(state.petals).toBe(GARDEN_RULES.savings.maximumPetals - 1);
+    expect(state.consecutiveCompletions).toBe(GARDEN_RULES.calendar.dayIncrement);
+    expect(state.daysUntilNextPetal).toBe(GARDEN_RULES.calendar.dayIncrement);
+  });
+
+  it("restores petals after two consecutive completions following a miss", () => {
+    const firstCompletion = shiftDate(
+      startDate,
+      GARDEN_RULES.calendar.dayIncrement,
+    );
+    const today = shiftDate(
+      firstCompletion,
+      GARDEN_RULES.calendar.dayIncrement,
+    );
+    const state = calculateSavingsPetals(
+      savingsHabit([firstCompletion, today]),
+      today,
+    );
+
+    expect(state.petals).toBe(GARDEN_RULES.savings.maximumPetals);
+    expect(state.consecutiveCompletions).toBe(
+      GARDEN_RULES.savings.completionsToRestorePetal,
+    );
+  });
+
+  it("caps petals at their maximum and lets them reach zero", () => {
+    const longRun = completionDatesFrom(
+      startDate,
+      GARDEN_RULES.savings.maximumPetals,
+    );
+    const fullState = calculateSavingsPetals(
+      savingsHabit(longRun),
+      longRun[longRun.length - 1]!,
+    );
+    const longMiss = shiftDate(
+      startDate,
+      GARDEN_RULES.savings.maximumPetals +
+        GARDEN_RULES.calendar.dayIncrement,
+    );
+    const bareState = calculateSavingsPetals(savingsHabit([]), longMiss);
+
+    expect(fullState.petals).toBe(GARDEN_RULES.savings.maximumPetals);
+    expect(bareState.petals).toBe(0);
+    expect(bareState.totalSaved).toBe(0);
+  });
+
+  it("replays petals from completion dates so undoing a check-in reverses recovery", () => {
+    const firstCompletion = shiftDate(
+      startDate,
+      GARDEN_RULES.calendar.dayIncrement,
+    );
+    const today = shiftDate(
+      firstCompletion,
+      GARDEN_RULES.calendar.dayIncrement,
+    );
+    const completed = savingsHabit([firstCompletion, today]);
+    const undone = {
+      ...completed,
+      completions: [firstCompletion],
+    };
+
+    expect(calculateSavingsPetals(completed, today).petals).toBe(
+      GARDEN_RULES.savings.maximumPetals,
+    );
+    expect(calculateSavingsPetals(undone, today).petals).toBe(
+      GARDEN_RULES.savings.maximumPetals - GARDEN_RULES.calendar.dayIncrement,
+    );
+    expect(calculateSavingsPetals(completed, today).totalSaved).toBe(50);
+  });
+});
+
 describe("difficulty validation and lifecycle", () => {
   function ruleInput(
     difficulty: Difficulty,
@@ -402,6 +602,7 @@ describe("difficulty validation and lifecycle", () => {
       endDate,
       plantSpecies: getDefaultSpecies(difficulty),
       goalText: difficulty === "hard" ? "Build a steady new skill" : null,
+      goalNote: null,
     };
   }
 
@@ -447,6 +648,24 @@ describe("difficulty validation and lifecycle", () => {
     expect(
       validateDifficultyRules({ ...hard, plantSpecies: "tulsi" }),
     ).toContain("belongs to this difficulty");
+  });
+
+  it("limits Hard goals and notes while allowing an optional note", () => {
+    const hard = ruleInput(
+      "hard",
+      GARDEN_RULES.duration.minimumTimedDays.hard,
+    );
+    expect(validateDifficultyRules({ ...hard, goalText: "g".repeat(80) })).toBeNull();
+    expect(validateDifficultyRules({ ...hard, goalText: "g".repeat(81) })).toContain("80 characters");
+    expect(validateDifficultyRules({ ...hard, goalNote: "n".repeat(280) })).toBeNull();
+    expect(validateDifficultyRules({ ...hard, goalNote: "n".repeat(281) })).toContain("280 characters");
+    expect(validateDifficultyRules({ ...hard, goalNote: "  " })).toBeNull();
+  });
+
+  it("does not allow Hard goal fields on Easy or Medium habits", () => {
+    const easy = ruleInput("easy", 1);
+    expect(validateDifficultyRules({ ...easy, goalText: "A goal" })).toContain("Only Hard");
+    expect(validateDifficultyRules({ ...easy, goalNote: "A note" })).toContain("Only Hard");
   });
 
   it("enforces the species list from configuration", () => {
@@ -602,7 +821,7 @@ describe("difficulty validation and lifecycle", () => {
       completions: [startDate],
     });
     expect(getNextMilestone(easy, startDate)).toContain(
-      "3 more completions until your plant becomes leafy plant",
+      "3 more completions until your plant becomes a leafy plant",
     );
 
     const timed = makeTimedHabitWithRecentCompletions("medium", 100, 40);
@@ -611,7 +830,60 @@ describe("difficulty validation and lifecycle", () => {
       GARDEN_RULES.calendar.dayIncrement,
     );
     const activeTimed = { ...timed, endDate: shiftDate(afterEnd, 10) };
-    expect(getNextMilestone(activeTimed, afterEnd)).toContain("days left");
+    expect(getNextMilestone(activeTimed, afterEnd)).toContain(
+      "Your plant is currently a young plant.",
+    );
+  });
+
+  it.each([
+    ["easy", 0, "a sprout"],
+    ["easy", 4, "a bloom"],
+    ["medium", 1, "a young plant"],
+    ["medium", 7, "a shrub"],
+    ["medium", 21, "a small tree"],
+  ] as const)(
+    "uses the right article for the next %s growth stage",
+    (difficulty, growthTotal, stagePhrase) => {
+      const habit = makeHabit({
+        difficulty,
+        growthTotal,
+        plantSpecies: getDefaultSpecies(difficulty),
+      });
+
+      expect(getNextMilestone(habit, startDate)).toContain(
+        `your plant becomes ${stagePhrase}`,
+      );
+    },
+  );
+
+  it("calculates remaining check-ins to the next growth milestone", () => {
+    const ongoing = makeHabit({
+      growthTotal: 1,
+      completions: [startDate],
+    });
+    expect(getCompletionsUntilNextMilestone(ongoing, startDate)).toBe(3);
+
+    const timed = makeTimedHabitWithRecentCompletions("medium", 100, 40);
+    expect(
+      getCompletionsUntilNextMilestone(
+        timed,
+        shiftDate(startDate, 99),
+      ),
+    ).toBe(1);
+  });
+
+  it("omits inactive and fully grown habits from upcoming milestones", () => {
+    const fullyGrown = makeHabit({
+      growthTotal: 10,
+      completions: completionDatesFrom(startDate, 10),
+    });
+    const completed = makeHabit({
+      status: "completed",
+      goalOutcome: "reached",
+    });
+
+    expect(getCompletionsUntilNextMilestone(fullyGrown, startDate)).toBeNull();
+    expect(getCompletionsUntilNextMilestone(completed, startDate)).toBeNull();
   });
 });
 

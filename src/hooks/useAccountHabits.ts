@@ -42,6 +42,7 @@ const emptyGarden: AccountGardenState = {
 function asHabit(habit: AccountHabit): GardenHabit {
   return {
     ...habit,
+    goalNote: habit.goalNote ?? null,
     completionNotes: habit.completionNotes ?? {},
   };
 }
@@ -115,7 +116,20 @@ export function useAccountHabits(userId: string | null) {
         ...input,
         name: nameValidation.value,
         goalText: input.goalText?.trim() || null,
+        goalNote: input.goalNote?.trim() || null,
       };
+      if (
+        normalizedInput.kind === "savings" &&
+        (!Number.isInteger(normalizedInput.dailyAmount) ||
+          (normalizedInput.dailyAmount ?? 0) <
+            GARDEN_RULES.savings.minimumDailyAmount ||
+          (normalizedInput.dailyAmount ?? 0) >
+            GARDEN_RULES.savings.maximumDailyAmount)
+      ) {
+        return {
+          error: `Choose a whole daily amount from ₹${GARDEN_RULES.savings.minimumDailyAmount} to ₹${GARDEN_RULES.savings.maximumDailyAmount}.`,
+        };
+      }
       const ruleError = validateDifficultyRules(normalizedInput);
       if (ruleError) return { error: ruleError };
 
@@ -209,6 +223,39 @@ export function useAccountHabits(userId: string | null) {
       }
     }
   }, []);
+
+  const setArchiveState = useCallback(
+    async (id: string, archived: boolean): Promise<HabitActionResult> => {
+      try {
+        const response = archived
+          ? await accountApi.archiveHabit(id)
+          : await accountApi.restoreHabit(id);
+        setState((current) => ({
+          ...current,
+          habits: current.habits.map((habit) =>
+            habit.id === id ? asHabit(response.habit) : habit,
+          ),
+          error: null,
+        }));
+        return {};
+      } catch (error) {
+        const message = getErrorMessage(error);
+        setState((current) => ({ ...current, error: message }));
+        return { error: message };
+      }
+    },
+    [],
+  );
+
+  const archiveHabit = useCallback(
+    (id: string) => setArchiveState(id, true),
+    [setArchiveState],
+  );
+
+  const restoreHabit = useCallback(
+    (id: string) => setArchiveState(id, false),
+    [setArchiveState],
+  );
 
   const toggleToday = useCallback(
     async (id: string): Promise<void> => {
@@ -324,6 +371,7 @@ export function useAccountHabits(userId: string | null) {
         ...input,
         name: nameValidation.value,
         goalText: input.goalText?.trim() || null,
+        goalNote: input.goalNote?.trim() || null,
       };
       const ruleError = validateDifficultyRules(normalizedInput);
       if (ruleError) return { error: ruleError };
@@ -400,6 +448,8 @@ export function useAccountHabits(userId: string | null) {
     addHabit,
     renameHabit,
     deleteHabit,
+    archiveHabit,
+    restoreHabit,
     toggleToday,
     setGoalOutcome,
     replantHabit,

@@ -27,16 +27,19 @@ export default function WeeklySummary({
       ? "Every seed starts small. Your next tiny win is welcome anytime."
       : `You gathered ${summary.totalCompletions} little ${
           summary.totalCompletions === 1 ? "win" : "wins"
-        } this week. Lovely progress!`;
+        } over the last 7 days. Lovely progress!`;
 
   return (
     <section className="panel weekly-panel" aria-labelledby="weekly-title">
       <div className="panel-heading">
         <div>
           <p className="eyebrow">Small wins add up</p>
-          <h2 id="weekly-title">This week</h2>
+          <h2 id="weekly-title">Last 7 days</h2>
         </div>
-        <span className="weekly-total" aria-label={`${summary.totalCompletions} completions this week`}>
+        <span
+          className="weekly-total"
+          aria-label={`${summary.totalCompletions} completions over the last 7 days`}
+        >
           <strong>{summary.totalCompletions}</strong>
           <span>wins</span>
         </span>
@@ -46,7 +49,7 @@ export default function WeeklySummary({
           const height =
             day.completionCount === 0
               ? 8
-              : Math.max(12, (day.completionCount / highestCount) * 62);
+              : Math.max(18, (day.completionCount / highestCount) * 100);
 
           return (
             <div className="weekly-day" key={day.date}>
@@ -54,7 +57,7 @@ export default function WeeklySummary({
               <div className="weekly-bar-track">
                 <div
                   className={`weekly-bar${day.completionCount ? " has-wins" : ""}`}
-                  style={{ height: `${height}px` }}
+                  style={{ height: `${height}%` }}
                   aria-hidden="true"
                 />
               </div>
