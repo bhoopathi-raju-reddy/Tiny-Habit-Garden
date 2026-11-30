@@ -71,7 +71,7 @@ try {
   await save("empty-filter-result.png", true);
   await page.getByRole("button", { name: "Clear filter" }).click();
   assert.equal(await page.locator(".habit-table tbody tr").count(), 4);
-  await page.getByRole("link", { name: "My Garden", exact: true }).click();
+  await page.getByRole("link", { name: "Quick Dashboard", exact: true }).click();
   await page.locator('.garden-scene[data-plant-count="4"]').waitFor();
   assert.ok(await page.locator(".garden-decoration-flower").count() > 0);
 

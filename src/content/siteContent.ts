@@ -5,7 +5,7 @@ export const SITE_CONTENT = {
   },
   pageTitles: {
     home: "Tiny Habit Garden — Little steps, lovely growth",
-    app: "My Garden — Tiny Habit Garden",
+    app: "Quick Dashboard — Tiny Habit Garden",
     garden: "Your Garden — Tiny Habit Garden",
     habits: "Your Habits — Tiny Habit Garden",
     plants: "Plant Gallery — Tiny Habit Garden",
@@ -31,7 +31,7 @@ export const SITE_CONTENT = {
   },
   navigation: [
     { to: "/", label: "Home", end: true },
-    { to: "/app", label: "My Garden" },
+    { to: "/app", label: "Quick Dashboard" },
     { to: "/garden", label: "Garden" },
     { to: "/habits", label: "Habits" },
     { to: "/plants", label: "Plants" },

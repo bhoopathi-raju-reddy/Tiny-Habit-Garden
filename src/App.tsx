@@ -480,14 +480,14 @@ function RoutedApp() {
       {isDashboardPage ? authLoading ? (
         <main className="garden-loading" id="page-content" tabIndex={-1} role="status">
           <h1 className="sr-only" id="page-title" tabIndex={-1}>
-            My garden
+            Quick Dashboard
           </h1>
           Opening your garden…
         </main>
       ) : accountUser && accountGarden.isLoading ? (
         <main className="garden-loading" id="page-content" tabIndex={-1} role="status">
           <h1 className="sr-only" id="page-title" tabIndex={-1}>
-            My garden
+            Quick Dashboard
           </h1>
           Bringing your garden together…
         </main>

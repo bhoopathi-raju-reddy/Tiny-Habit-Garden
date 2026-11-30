@@ -18,7 +18,7 @@ export default function RoutePlaceholder({
         </h1>
         <p>{description}</p>
         <Link className="button button-primary" to="/app">
-          Open My Garden
+          Open Quick Dashboard
         </Link>
       </section>
     </main>
