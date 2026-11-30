@@ -8,6 +8,7 @@ import {
 import { calculateStreak, isCompletedOn } from "../logic/habits";
 import type { Difficulty, GardenHabit, PlantHealth } from "../logic/types";
 import type { HabitActionResult } from "../hooks/useHabits";
+import EmptyState from "./EmptyState";
 import Plant from "./Plant";
 import SavingsRose from "./SavingsRose";
 
@@ -23,6 +24,8 @@ type ExpandedHabitTableProps = {
     name: string,
   ) => HabitActionResult | Promise<HabitActionResult>;
   onDelete: (habitId: string, name: string) => void | Promise<void>;
+  onPlantFirstHabit: () => void;
+  onTryExamples: () => void;
 };
 
 function formatDifficulty(difficulty: Difficulty): string {
@@ -37,6 +40,19 @@ function formatHealth(health: PlantHealth): string {
   return health.charAt(0).toUpperCase() + health.slice(1);
 }
 
+export function filterHabits(
+  habits: GardenHabit[],
+  filter: DifficultyFilter,
+): GardenHabit[] {
+  if (filter === "all") return habits;
+  if (filter === "savings") {
+    return habits.filter((habit) => habit.kind === "savings");
+  }
+  return habits.filter(
+    (habit) => habit.kind === "habit" && habit.difficulty === filter,
+  );
+}
+
 export default function ExpandedHabitTable({
   habits,
   growthTotals,
@@ -44,20 +60,14 @@ export default function ExpandedHabitTable({
   onToggleToday,
   onRename,
   onDelete,
+  onPlantFirstHabit,
+  onTryExamples,
 }: ExpandedHabitTableProps) {
   const [filter, setFilter] = useState<DifficultyFilter>("all");
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [error, setError] = useState("");
-  const filteredHabits =
-    filter === "all"
-      ? habits
-      : filter === "savings"
-        ? habits.filter((habit) => habit.kind === "savings")
-        : habits.filter(
-            (habit) =>
-              habit.kind === "habit" && habit.difficulty === filter,
-          );
+  const filteredHabits = filterHabits(habits, filter);
 
   function startRename(habit: GardenHabit) {
     setEditingHabitId(habit.id);
@@ -87,35 +97,23 @@ export default function ExpandedHabitTable({
     setError(result.warning ?? "");
   }
 
-  return (
-    <div className="habit-table-wrap">
-      <div className="habit-table-toolbar">
-        <p>Every plant, in one tidy list.</p>
-        <label className="habit-table-filter">
-          Difficulty
-          <select
-            value={filter}
-            onChange={(event) => {
-              const nextFilter = event.target.value;
-              if (
-                nextFilter === "all" ||
-                nextFilter === "easy" ||
-                nextFilter === "medium" ||
-                nextFilter === "hard" ||
-                nextFilter === "savings"
-              ) {
-                setFilter(nextFilter);
-              }
-            }}
+  function renderTable() {
+    if (filteredHabits.length === 0 && habits.length > 0) {
+      return (
+        <section className="habit-table-empty-result" role="status">
+          <p>No habits match this filter</p>
+          <button
+            className="button button-soft"
+            type="button"
+            onClick={() => setFilter("all")}
           >
-            <option value="all">All difficulties</option>
-            <option value="easy">Easy</option>
-            <option value="medium">Medium</option>
-            <option value="hard">Hard</option>
-            <option value="savings">Savings</option>
-          </select>
-        </label>
-      </div>
+            Clear filter
+          </button>
+        </section>
+      );
+    }
+
+    return (
       <div className="habit-table-scroll">
         <table className="habit-table">
           <caption className="sr-only">Full garden task list</caption>
@@ -259,6 +257,48 @@ export default function ExpandedHabitTable({
           </tbody>
         </table>
       </div>
+    );
+  }
+
+  return (
+    <div className="habit-table-wrap">
+      {habits.length === 0 ? (
+        <EmptyState
+          onPlantFirstHabit={onPlantFirstHabit}
+          onTryExamples={onTryExamples}
+        />
+      ) : (
+        <>
+          <div className="habit-table-toolbar">
+            <p>Every plant, in one tidy list.</p>
+            <label className="habit-table-filter">
+              Difficulty
+              <select
+                value={filter}
+                onChange={(event) => {
+                  const nextFilter = event.target.value;
+                  if (
+                    nextFilter === "all" ||
+                    nextFilter === "easy" ||
+                    nextFilter === "medium" ||
+                    nextFilter === "hard" ||
+                    nextFilter === "savings"
+                  ) {
+                    setFilter(nextFilter);
+                  }
+                }}
+              >
+                <option value="all">All difficulties</option>
+                <option value="easy">Easy</option>
+                <option value="medium">Medium</option>
+                <option value="hard">Hard</option>
+                <option value="savings">Savings</option>
+              </select>
+            </label>
+          </div>
+          {renderTable()}
+        </>
+      )}
     </div>
   );
 }

@@ -6,6 +6,7 @@ type GardenPageProps = {
   habits: GardenHabit[];
   growthTotals: Record<string, number>;
   today: string;
+  onPlantFirstHabit: () => void;
   onArchive: (
     id: string,
   ) => HabitActionResult | Promise<HabitActionResult>;
@@ -18,6 +19,7 @@ export default function GardenPage({
   habits,
   growthTotals,
   today,
+  onPlantFirstHabit,
   onArchive,
   onRestore,
 }: GardenPageProps) {
@@ -35,6 +37,8 @@ export default function GardenPage({
           habits={habits}
           growthTotals={growthTotals}
           today={today}
+          onPlantFirstHabit={onPlantFirstHabit}
+          panelTitle="Garden scene"
           fullScreen
           onArchive={onArchive}
           onRestore={onRestore}

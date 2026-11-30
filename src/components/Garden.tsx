@@ -20,6 +20,8 @@ type GardenProps = {
   habits: GardenHabit[];
   growthTotals: Record<string, number>;
   today: string;
+  onPlantFirstHabit: () => void;
+  panelTitle?: string;
   onExpand?: (trigger: HTMLButtonElement) => void;
   fullScreen?: boolean;
   onArchive?: (
@@ -38,15 +40,29 @@ function hashString(value: string): number {
   return hash;
 }
 
-function makeScenery(rowNumber: number, count: number) {
+function makeScenery(rowNumber: number, count: number, plantCount: number) {
   return Array.from({ length: count }, (_, index) => {
     const seed = hashString(`${rowNumber}:${index}:garden`);
-    const kind = ["grass", "pebble", "flower"][seed % 3];
+    const sceneryKind = ["grass", "pebble", "flower"][seed % 3];
+    const flowerThreshold = 3 + Math.floor((rowNumber - 1) / 2) * 3;
+    const visible =
+      plantCount > 0 ||
+      (rowNumber === 1 &&
+        (index % 4 === 0 || index === 5 || index === 10));
+    const kind =
+      plantCount === 0
+        ? rowNumber === 1 && index % 5 === 0
+          ? "grass"
+          : "pebble"
+        : sceneryKind === "flower" && plantCount < flowerThreshold
+          ? "pebble"
+          : sceneryKind;
     return {
       id: `${rowNumber}-${index}`,
       kind,
       left: seed % 100,
       bottom: (seed >>> 4) % 18,
+      visible,
     };
   });
 }
@@ -65,6 +81,8 @@ export default function Garden({
   habits,
   growthTotals,
   today,
+  onPlantFirstHabit,
+  panelTitle = "Your garden",
   onExpand,
   fullScreen = false,
   onArchive,
@@ -153,7 +171,7 @@ export default function Garden({
       <div className="panel-heading">
         <div>
           <p className="eyebrow">A little green space</p>
-          <h2 id="garden-title">Your garden</h2>
+          <h2 id="garden-title">{panelTitle}</h2>
         </div>
         <div className="garden-heading-actions">
           <span className="garden-count">
@@ -172,7 +190,7 @@ export default function Garden({
           )}
         </div>
       </div>
-      <div className="garden-scene">
+      <div className="garden-scene" data-plant-count={activeHabits.length}>
         <div className="garden-sky" aria-hidden="true">
           <span className="garden-cloud garden-cloud-one" />
           <span className="garden-cloud garden-cloud-two" />
@@ -195,8 +213,12 @@ export default function Garden({
                   aria-label={`Garden row ${row.rowNumber}`}
                 >
                   <div className="garden-row-scenery" aria-hidden="true">
-                    {makeScenery(row.rowNumber, row.sceneryCount).map(
-                      (decoration) => (
+                    {makeScenery(
+                      row.rowNumber,
+                      row.sceneryCount,
+                      activeHabits.length,
+                    ).map(
+                      (decoration) => decoration.visible && (
                         <span
                           className={`garden-decoration garden-decoration-${decoration.kind}`}
                           key={decoration.id}
@@ -236,6 +258,18 @@ export default function Garden({
             )}
           </div>
         </div>
+        {activeHabits.length === 0 && (
+          <div className="garden-empty-message" role="status">
+            <p>Your garden is waiting for its first plant</p>
+            <button
+              className="button button-primary"
+              type="button"
+              onClick={onPlantFirstHabit}
+            >
+              Plant your first habit
+            </button>
+          </div>
+        )}
       </div>
       {selectedHabit && (
         <section

@@ -12,6 +12,8 @@ type HabitsPageProps = {
     name: string,
   ) => HabitActionResult | Promise<HabitActionResult>;
   onDelete: (habitId: string, name: string) => void | Promise<void>;
+  onPlantFirstHabit: () => void;
+  onTryExamples: () => void;
 };
 
 export default function HabitsPage({
@@ -21,6 +23,8 @@ export default function HabitsPage({
   onToggleToday,
   onRename,
   onDelete,
+  onPlantFirstHabit,
+  onTryExamples,
 }: HabitsPageProps) {
   return (
     <main className="full-page full-habits-page" id="page-content" tabIndex={-1}>
@@ -39,6 +43,8 @@ export default function HabitsPage({
           onToggleToday={onToggleToday}
           onRename={onRename}
           onDelete={onDelete}
+          onPlantFirstHabit={onPlantFirstHabit}
+          onTryExamples={onTryExamples}
         />
       </section>
     </main>

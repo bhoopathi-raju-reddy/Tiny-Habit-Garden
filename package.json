@@ -11,7 +11,8 @@
     "typecheck": "tsc --noEmit && tsc -p server/tsconfig.json --noEmit && tsc -p server/tsconfig.test.json --noEmit",
     "build": "tsc --noEmit && tsc -p server/tsconfig.json && vite build",
     "plants:build": "node scripts/build-plant-assets.mjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "test:ui": "node scripts/ui-smoke.mjs"
   },
   "dependencies": {
     "better-sqlite3": "^13.2.0",

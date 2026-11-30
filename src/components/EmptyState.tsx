@@ -8,16 +8,17 @@ export default function EmptyState({
   onTryExamples,
 }: EmptyStateProps) {
   return (
-    <section className="empty-state" aria-labelledby="empty-title">
+    <section
+      className="empty-state"
+      role="status"
+      aria-labelledby="empty-title"
+    >
       <div className="empty-art" aria-hidden="true">
-        <span>☀</span>
-        <span className="empty-seed">●</span>
+        <span className="empty-sprout">🌱</span>
       </div>
-      <p className="eyebrow">A fresh little patch of earth</p>
-      <h1 id="empty-title">Your garden is ready to grow</h1>
+      <h2 id="empty-title">No habits yet</h2>
       <p className="empty-copy">
-        Choose one small thing you&apos;d like to do more often. Every plant
-        starts as a seed, and there&apos;s no rush.
+        Plant your first tiny habit and watch it grow.
       </p>
       <div className="empty-actions">
         <button

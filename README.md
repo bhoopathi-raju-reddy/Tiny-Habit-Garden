@@ -18,6 +18,7 @@ rest, never a reason for guilt.
 - See garden-wide milestone messages and a background that follows local time.
 - Open the garden extras popup to preview two display-only upcoming features.
 - Use optional example habits and a welcoming empty state.
+- Get a clear first-plant invitation in empty task lists and gardens.
 - Keep a guest garden in this browser, with no account required.
 - Optionally create an account to sync habits through the Express API and
   SQLite database.
@@ -67,6 +68,8 @@ in keyboard-accessible full-screen dialogs.
 Below either breakpoint, the dashboard stacks and the page uses a single
 scrollbar; the task list no longer scrolls independently. Desktop screenshots
 for visual review are saved under the git-ignored `review-screenshots/` folder.
+At 900px and narrower, the site navigation collapses into a one-row menu and
+the decorative brand tagline is hidden.
 
 Collapsed task rows keep the check-in, plant, health, and streak visible. Open a
 row for its history, progress, next growth milestone, goal details, rename,
@@ -133,6 +136,18 @@ npm test
 npm run typecheck
 npm run build
 ```
+
+For browser-level responsive and guest-flow checks, serve the static Pages build
+at its repository subpath and run:
+
+```powershell
+$env:UI_BASE_URL = "http://localhost:4173/Tiny-Habit-Garden/"
+npm run test:ui
+```
+
+The Playwright check covers the empty list and garden states, filter clearing,
+the guest example flow, navigation focus, and the header at several widths. It
+saves review images under `review-screenshots/`.
 
 The test suite includes migration and data-preservation coverage, token
 verification and reset flows, session expiry and revocation, rate limits,
