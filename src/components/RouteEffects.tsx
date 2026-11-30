@@ -1,9 +1,10 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { SITE_CONTENT } from "../content/siteContent";
 
 export default function RouteEffects() {
   const { pathname } = useLocation();
+  const previousPathname = useRef(pathname);
 
   useEffect(() => {
     const titleKey =
@@ -36,6 +37,9 @@ export default function RouteEffects() {
                               : "notFound";
     document.title = SITE_CONTENT.pageTitles[titleKey];
     window.scrollTo({ top: 0, behavior: "auto" });
+
+    if (previousPathname.current === pathname) return;
+    previousPathname.current = pathname;
 
     const frame = window.requestAnimationFrame(() => {
       document.getElementById("page-title")?.focus({ preventScroll: true });

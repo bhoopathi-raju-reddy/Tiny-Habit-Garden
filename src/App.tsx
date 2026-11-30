@@ -320,7 +320,17 @@ function RoutedApp() {
   }
 
   function focusHabitInput() {
+    setExpandedPane(null);
+    if (!isDashboardPage) routerNavigate("/app");
     setAddHabitOpen(true);
+  }
+
+  function loadExampleHabits() {
+    if (accountUser) {
+      void accountGarden.loadExamples();
+    } else {
+      guestGarden.loadExamples();
+    }
   }
 
   const token = new URLSearchParams(location.search).get("token") ?? "";
@@ -403,6 +413,7 @@ function RoutedApp() {
           habits={habits}
           growthTotals={growthTotals}
           today={today}
+          onPlantFirstHabit={focusHabitInput}
           onArchive={handleArchiveHabit}
           onRestore={handleRestoreHabit}
         />
@@ -415,6 +426,8 @@ function RoutedApp() {
           habits={activeHabits}
           growthTotals={growthTotals}
           today={today}
+          onPlantFirstHabit={focusHabitInput}
+          onTryExamples={loadExampleHabits}
           onToggleToday={handleToggleToday}
           onRename={(habitId, name) =>
             accountUser
@@ -556,11 +569,7 @@ function RoutedApp() {
                   {activeHabits.length === 0 ? (
                     <EmptyState
                       onPlantFirstHabit={focusHabitInput}
-                      onTryExamples={() =>
-                        accountUser
-                          ? void accountGarden.loadExamples()
-                          : guestGarden.loadExamples()
-                      }
+                      onTryExamples={loadExampleHabits}
                     />
                   ) : (
                     taskSections.map(({ id, title, items }) => {
@@ -580,9 +589,11 @@ function RoutedApp() {
                           </h3>
                           {items.length === 0 ? (
                             <p className="task-group-empty">
-                              {id === "savings"
-                                ? "No savings rose yet."
-                                : `No ${id} habits yet.`}
+                              <span role="status">
+                                {id === "savings"
+                                  ? "No savings rose yet."
+                                  : `No ${id} habits yet.`}
+                              </span>
                             </p>
                           ) : (
                             <div className="task-habit-list">
@@ -646,6 +657,7 @@ function RoutedApp() {
                   habits={habits}
                   growthTotals={growthTotals}
                   today={today}
+                  onPlantFirstHabit={focusHabitInput}
                   onExpand={(trigger) =>
                     openExpandedPane("garden", trigger)
                   }
@@ -674,6 +686,7 @@ function RoutedApp() {
                   habits={habits}
                   growthTotals={growthTotals}
                   today={today}
+                  onPlantFirstHabit={focusHabitInput}
                   fullScreen
                   onArchive={handleArchiveHabit}
                   onRestore={handleRestoreHabit}
@@ -691,6 +704,8 @@ function RoutedApp() {
                 habits={activeHabits}
                 growthTotals={growthTotals}
                 today={today}
+                onPlantFirstHabit={focusHabitInput}
+                onTryExamples={loadExampleHabits}
                 onToggleToday={handleToggleToday}
                 onRename={(habitId, name) =>
                   accountUser

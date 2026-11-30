@@ -46,23 +46,31 @@ export default function SiteNavigation({ accountControl }: NavigationProps) {
         </span>
       </Link>
       <PageLinks />
+      <details
+        className={`site-pages-menu${pathname === "/" ? " site-home-sections-menu" : ""}`}
+      >
+        <summary>{pathname === "/" ? "Sections" : "Menu"}</summary>
+        <div className="site-menu-content">
+          <PageLinks compact />
+          {pathname === "/" && (
+            <nav className="site-home-menu-links" aria-label="Home sections">
+              {SITE_CONTENT.home.anchors.map(({ href, label }) => (
+                <a
+                  key={href}
+                  href={href}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    document.getElementById(href.slice(1))?.scrollIntoView();
+                  }}
+                >
+                  {label}
+                </a>
+              ))}
+            </nav>
+          )}
+        </div>
+      </details>
       <div className="site-account-control">{accountControl}</div>
-      {pathname === "/" && (
-        <nav className="home-section-links" aria-label="Home sections">
-          {SITE_CONTENT.home.anchors.map(({ href, label }) => (
-            <a
-              key={href}
-              href={href}
-              onClick={(event) => {
-                event.preventDefault();
-                document.getElementById(href.slice(1))?.scrollIntoView();
-              }}
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
-      )}
     </header>
   );
 }
