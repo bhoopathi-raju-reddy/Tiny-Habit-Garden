@@ -1,0 +1,92 @@
+{
+  "tulsi": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Leafy plant": "placeholder",
+    "Bloom": "placeholder"
+  },
+  "marigold": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Leafy plant": "placeholder",
+    "Bloom": "placeholder"
+  },
+  "succulent": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Leafy plant": "placeholder",
+    "Bloom": "placeholder"
+  },
+  "daisy": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Leafy plant": "placeholder",
+    "Bloom": "placeholder"
+  },
+  "chilli-plant": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Leafy plant": "placeholder",
+    "Bloom": "placeholder"
+  },
+  "rose-bush": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Young plant": "placeholder",
+    "Shrub": "placeholder",
+    "Small tree": "placeholder"
+  },
+  "hibiscus": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Young plant": "placeholder",
+    "Shrub": "placeholder",
+    "Small tree": "placeholder"
+  },
+  "jasmine": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Young plant": "placeholder",
+    "Shrub": "placeholder",
+    "Small tree": "placeholder"
+  },
+  "lemon-tree": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Young plant": "placeholder",
+    "Shrub": "placeholder",
+    "Small tree": "placeholder"
+  },
+  "mango": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Sapling": "placeholder",
+    "Young tree": "placeholder",
+    "Growing tree": "placeholder",
+    "Big tree": "placeholder"
+  },
+  "neem": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Sapling": "placeholder",
+    "Young tree": "placeholder",
+    "Growing tree": "placeholder",
+    "Big tree": "placeholder"
+  },
+  "banyan": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Sapling": "placeholder",
+    "Young tree": "placeholder",
+    "Growing tree": "placeholder",
+    "Big tree": "placeholder"
+  },
+  "coconut-palm": {
+    "Seed": "placeholder",
+    "Sprout": "placeholder",
+    "Sapling": "placeholder",
+    "Young tree": "placeholder",
+    "Growing tree": "placeholder",
+    "Big tree": "placeholder"
+  }
+}

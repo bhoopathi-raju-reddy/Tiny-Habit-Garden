@@ -161,9 +161,10 @@ npm run test:ui
 
 The Playwright check covers the empty list and garden states, filter clearing,
 the guest example flow, garden scenes with 0, 7, and 60 plants, expanded scenes
-at two viewport sizes, all local plant photos, preview content and keyboard
-navigation, page-title focus, and the header at several widths. It saves review
-images under `review-screenshots/`.
+at two viewport sizes, empty and populated pixel maps, map keyboard/pointer
+controls, panning responsiveness, all local plant photos, preview content and
+keyboard navigation, page-title focus, and the header at several widths. It
+saves review images under `review-screenshots/`.
 
 The test suite includes migration and data-preservation coverage, token
 verification and reset flows, session expiry and revocation, rate limits,
@@ -207,6 +208,26 @@ scene; the sky, ground band, plant bases, and deterministic ground scenery all
 use that boundary. `src/utils/gardenSceneLayout.ts` calculates each plant's
 scene-relative position and scale from the container dimensions, so resizing
 the scene does not change the composition rules.
+
+## Pixel garden map
+
+The `/garden` page and expanded garden dialog offer a Map/Postcard switch. The
+compact dashboard stays in its postcard view. The selected display mode is
+stored separately from garden data, so changing views never rewrites habits or
+check-in history.
+
+The map uses a deterministic 87-by-39 tile layout with 16-pixel world tiles.
+Easy plots are 2-by-2 tiles, Medium plots 3-by-3, Hard plots 4-by-4, and the
+Savings Rose plot 3-by-3. Plants keep their configured tier-relative slots;
+legacy plants without a slot receive a stable display-only assignment. The
+canvas draws a pixel-art fallback when no optional sprite is available.
+
+Drag to pan, use the wheel or pinch to zoom, or double-click to zoom in. The
+map also supports arrow keys, `+`/`-` zoom, `0` to fit the garden, and Escape to
+clear a selection. The canvas is decorative to screen readers; an accessible
+plant list provides each plant's species, growth stage, health, and next
+milestone. If the canvas cannot render, the saved garden remains available in
+Postcard view.
 
 ## Plant facts and photos
 
