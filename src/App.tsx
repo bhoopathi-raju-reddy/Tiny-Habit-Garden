@@ -413,7 +413,9 @@ function RoutedApp() {
         <GardenPage
           habits={habits}
           today={today}
+          timeOfDay={timeOfDay}
           onPlantFirstHabit={focusHabitInput}
+          onToggleToday={handleToggleToday}
           onArchive={handleArchiveHabit}
           onRestore={handleRestoreHabit}
         />
@@ -654,7 +656,9 @@ function RoutedApp() {
                 <Garden
                   habits={habits}
                   today={today}
+                  timeOfDay={timeOfDay}
                   onPlantFirstHabit={focusHabitInput}
+                  onToggleToday={handleToggleToday}
                   onExpand={(trigger) =>
                     openExpandedPane("garden", trigger)
                   }
@@ -667,9 +671,6 @@ function RoutedApp() {
                 />
               </div>
             </div>
-            <p className="sr-only" aria-live="polite" aria-atomic="true">
-              {announcement}
-            </p>
           </main>
           {expandedPane === "garden" && (
             <ExpandedPaneDialog
@@ -681,7 +682,10 @@ function RoutedApp() {
                 <Garden
                   habits={habits}
                   today={today}
+                  timeOfDay={timeOfDay}
                   onPlantFirstHabit={focusHabitInput}
+                  onToggleToday={handleToggleToday}
+                  allowMapView
                   fullScreen
                   onArchive={handleArchiveHabit}
                   onRestore={handleRestoreHabit}
@@ -717,6 +721,9 @@ function RoutedApp() {
           {hasSiteFooter && <SiteFooter />}
         </>
       )}
+      <p className="sr-only" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </p>
       <div className="garden-transition-overlay" aria-hidden="true">
         <span className="garden-transition-sprout" />
       </div>

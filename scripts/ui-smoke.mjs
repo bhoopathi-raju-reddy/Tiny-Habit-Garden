@@ -135,6 +135,91 @@ try {
     "Garden scene",
   );
   await save("empty-garden-page.png", true);
+  await page.getByRole("button", { name: "Map", exact: true }).click();
+  await page.locator(".garden-map-canvas").waitFor();
+  await page.waitForFunction(
+    () => document.querySelector(".garden-map-canvas")?.dataset.rendered === "true",
+  );
+  await page.getByText("Your garden is a fresh, open space.").waitFor();
+  assert.equal(await page.locator(".garden-map-plant-list li").count(), 0);
+  assert.equal(
+    await page.locator(".garden-map-viewport canvas").getAttribute("aria-hidden"),
+    "true",
+  );
+  assert.equal(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    ),
+    false,
+  );
+  await save("garden-map-empty-desktop.png", true);
+  const emptyMapViewport = page.locator(".garden-map-viewport");
+  const emptyMapBounds = await emptyMapViewport.boundingBox();
+  await emptyMapViewport.click({
+    position: {
+      x: emptyMapBounds.width * 0.48,
+      y: emptyMapBounds.height * 0.66,
+    },
+  });
+  await page.getByRole("region", { name: "An open garden plot" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".garden-map-selection").waitFor({ state: "detached" });
+  const initialMapZoom = Number(
+    (await page.locator(".garden-map-zoom").innerText()).replace("%", ""),
+  );
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  const zoomedMapZoom = Number(
+    (await page.locator(".garden-map-zoom").innerText()).replace("%", ""),
+  );
+  assert.ok(zoomedMapZoom > initialMapZoom, "Map zoom control should zoom in");
+  await page.getByRole("button", { name: "Fit garden" }).click();
+  await emptyMapViewport.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("0");
+  const fittedMapZoom = Number(
+    (await page.locator(".garden-map-zoom").innerText()).replace("%", ""),
+  );
+  await page.mouse.move(
+    emptyMapBounds.x + emptyMapBounds.width / 2,
+    emptyMapBounds.y + emptyMapBounds.height / 2,
+  );
+  await page.mouse.wheel(0, -100);
+  await page.waitForFunction(
+    (previousZoom) =>
+      Number(
+        document.querySelector(".garden-map-zoom")?.textContent?.replace("%", ""),
+      ) > previousZoom,
+    fittedMapZoom,
+  );
+  const wheelZoom = Number(
+    (await page.locator(".garden-map-zoom").innerText()).replace("%", ""),
+  );
+  await emptyMapViewport.dblclick({
+    position: {
+      x: emptyMapBounds.width / 2,
+      y: emptyMapBounds.height / 2,
+    },
+  });
+  await page.waitForFunction(
+    (previousZoom) =>
+      Number(
+        document.querySelector(".garden-map-zoom")?.textContent?.replace("%", ""),
+      ) > previousZoom,
+    wheelZoom,
+  );
+  await page.getByRole("button", { name: "Fit garden" }).click();
+  await page.getByRole("button", { name: "Postcard", exact: true }).click();
+  await page.locator(".garden-scene").waitFor();
+  await page.waitForFunction(
+    () => localStorage.getItem("tiny-habit-garden:display-mode:v1") === "postcard",
+  );
+  await page.reload();
+  await page.getByRole("button", { name: "Postcard", exact: true }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Postcard", exact: true }).getAttribute("aria-pressed"),
+    "true",
+    "Garden display preference should persist after refresh",
+  );
   await page.getByRole("button", { name: "Explore garden extras" }).click();
   await page.getByRole("dialog", { name: "Garden extras" }).waitFor();
   await page.keyboard.press("Escape");
@@ -366,6 +451,11 @@ try {
       false,
       `Dashboard overflows at ${width}px`,
     );
+    assert.equal(
+      await page.locator(".garden-pane .garden-view-switch").count(),
+      0,
+      "The compact dashboard should keep its postcard view",
+    );
   }
 
   for (const width of [320, 375, 600]) {
@@ -387,6 +477,27 @@ try {
       assert.equal(overflow, false, `${pathname || "home"} overflows at ${width}px`);
       if (width === 375 && ["", "garden", "habits"].includes(pathname)) {
         await save(`${pathname || "home"}-mobile-375.png`, true);
+      }
+      if (pathname === "garden") {
+        await page.getByRole("button", { name: "Map", exact: true }).click();
+        await page.locator(".garden-map-canvas").waitFor();
+        await page.waitForFunction(
+          () =>
+            document.querySelector(".garden-map-canvas")?.dataset.rendered ===
+            "true",
+        );
+        const mapOverflows = await page.evaluate(
+          () =>
+            document.documentElement.scrollWidth >
+            document.documentElement.clientWidth,
+        );
+        assert.equal(
+          mapOverflows,
+          false,
+          `Garden map overflows at ${width}px`,
+        );
+        if (width === 375) await save("garden-map-mobile-375.png", true);
+        await page.getByRole("button", { name: "Postcard", exact: true }).click();
       }
       if (pathname === "habits") {
         const tableOverflow = await page.locator(".habit-table-scroll").evaluate(
@@ -493,7 +604,114 @@ try {
       path: path.join(screenshotDirectory, `garden-compact-${count}-plants.png`),
     });
 
+    await seededPage.goto(route("garden"));
+    await seededPage.getByRole("button", { name: "Map", exact: true }).click();
+    await seededPage.locator(".garden-map-canvas").waitFor();
+    await seededPage.waitForFunction(
+      () => document.querySelector(".garden-map-canvas")?.dataset.rendered === "true",
+    );
+    assert.equal(
+      await seededPage.locator(".garden-map-plant-list li").count(),
+      count,
+      `Map plant list should include all ${count} active plants`,
+    );
+    assert.equal(
+      await seededPage.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      ),
+      false,
+      `Garden map overflows at ${count} plants`,
+    );
+    await seededPage.locator(".garden-map").screenshot({
+      path: path.join(screenshotDirectory, `garden-map-${count}-plants.png`),
+    });
+
+    if (count === 7) {
+      await seededPage.getByRole("button", { name: "Postcard", exact: true }).click();
+      await seededPage.goto(route("app"));
+      await seededPage
+        .getByRole("button", { name: "Expand garden to full screen" })
+        .click();
+      const mapDialog = seededPage.locator(".expanded-pane-dialog");
+      await mapDialog.waitFor();
+      await mapDialog.getByRole("button", { name: "Map", exact: true }).click();
+      await mapDialog.locator(".garden-map-canvas").waitFor();
+      await seededPage.waitForFunction(
+        (dialog) =>
+          dialog.querySelector(".garden-map-canvas")?.dataset.rendered === "true",
+        await mapDialog.elementHandle(),
+      );
+      assert.equal(
+        await mapDialog.locator(".garden-map-plant-list li").count(),
+        count,
+        "Expanded map should include every active plant",
+      );
+      await mapDialog.screenshot({
+        path: path.join(screenshotDirectory, "expanded-garden-map-7-plants.png"),
+      });
+      await seededPage.keyboard.press("Escape");
+      assert.equal(await mapDialog.count(), 0);
+      assert.equal(
+        await seededPage.evaluate(
+          () => document.activeElement?.getAttribute("aria-label"),
+        ),
+        "Expand garden to full screen",
+      );
+      assert.equal(
+        await seededPage.locator(".garden-pane .garden-view-switch").count(),
+        0,
+        "Map mode should not replace the compact dashboard postcard",
+      );
+    }
+
     if (count === 60) {
+      await seededPage.getByRole("button", { name: "Zoom in" }).click();
+      await seededPage.waitForTimeout(100);
+      await seededPage.locator(".garden-map").screenshot({
+        path: path.join(screenshotDirectory, "garden-map-60-plants-zoomed.png"),
+      });
+      const mapBounds = await seededPage.locator(".garden-map-viewport").boundingBox();
+      const dragStart = {
+        x: mapBounds.x + mapBounds.width * 0.55,
+        y: mapBounds.y + mapBounds.height * 0.55,
+      };
+      const panStartedAt = Date.now();
+      await seededPage.mouse.move(dragStart.x, dragStart.y);
+      await seededPage.mouse.down();
+      for (let step = 1; step <= 12; step += 1) {
+        await seededPage.mouse.move(
+          dragStart.x - step * 6,
+          dragStart.y + step * 3,
+        );
+      }
+      await seededPage.mouse.up();
+      const panDuration = Date.now() - panStartedAt;
+      assert.ok(
+        panDuration < 3000,
+        `Garden map pan took too long (${panDuration} ms)`,
+      );
+      console.log(
+        `Garden map pan: 12 pointer updates in ${panDuration} ms.`,
+      );
+      await seededPage.setViewportSize({ width: 375, height: 820 });
+      await seededPage.getByRole("button", { name: "Fit garden" }).click();
+      assert.equal(
+        await seededPage.evaluate(
+          () =>
+            document.documentElement.scrollWidth >
+            document.documentElement.clientWidth,
+        ),
+        false,
+        "Mobile garden map should not create horizontal scrolling",
+      );
+      await seededPage.locator(".garden-map").screenshot({
+        path: path.join(screenshotDirectory, "garden-map-60-plants-mobile.png"),
+      });
+      await seededPage.getByRole("button", { name: "Postcard", exact: true }).click();
+      await seededPage.goto(route("app"));
+
       for (const viewport of [
         { width: 1366, height: 650 },
         { width: 1920, height: 1080 },
@@ -671,6 +889,29 @@ try {
   await fallbackPage.locator(".plant-preview-photo-fallback").waitFor();
   assert.equal(await fallbackPage.locator(".plant-preview-photo img").count(), 0);
   await fallbackContext.close();
+
+  const mapFallbackContext = await browser.newContext({
+    viewport: { width: 1100, height: 900 },
+  });
+  const mapFallbackPage = await mapFallbackContext.newPage();
+  await mapFallbackPage.addInitScript(() => {
+    localStorage.setItem("tiny-habit-garden:display-mode:v1", "map");
+    const originalGetContext = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...args) {
+      if (type === "2d") return null;
+      return originalGetContext.call(this, type, ...args);
+    };
+  });
+  await mapFallbackPage.goto(route("garden"));
+  await mapFallbackPage.getByRole("alert").waitFor();
+  await mapFallbackPage.getByText("Your saved garden is safe.").waitFor();
+  await mapFallbackPage
+    .getByRole("button", { name: "Show postcard garden" })
+    .click();
+  await mapFallbackPage.locator(".garden-scene").waitFor();
+  assert.equal(await mapFallbackPage.locator(".garden-map-viewport").count(), 0);
+  await mapFallbackContext.close();
+
   await page.setViewportSize({ width: 1366, height: 900 });
   await page.goto(baseUrl.href);
   await page.reload();

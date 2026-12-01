@@ -1,11 +1,14 @@
 import type { GardenHabit } from "../logic/types";
+import type { TimeOfDaySlot } from "../logic/gardenLogic";
 import type { HabitActionResult } from "../hooks/useHabits";
 import Garden from "../components/Garden";
 
 type GardenPageProps = {
   habits: GardenHabit[];
   today: string;
+  timeOfDay: TimeOfDaySlot;
   onPlantFirstHabit: () => void;
+  onToggleToday: (habitId: string) => void | Promise<void>;
   onArchive: (
     id: string,
   ) => HabitActionResult | Promise<HabitActionResult>;
@@ -17,7 +20,9 @@ type GardenPageProps = {
 export default function GardenPage({
   habits,
   today,
+  timeOfDay,
   onPlantFirstHabit,
+  onToggleToday,
   onArchive,
   onRestore,
 }: GardenPageProps) {
@@ -34,8 +39,11 @@ export default function GardenPage({
         <Garden
           habits={habits}
           today={today}
+          timeOfDay={timeOfDay}
           onPlantFirstHabit={onPlantFirstHabit}
+          onToggleToday={onToggleToday}
           panelTitle="Garden scene"
+          allowMapView
           fullScreen
           onArchive={onArchive}
           onRestore={onRestore}

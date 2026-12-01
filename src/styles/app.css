@@ -3287,3 +3287,308 @@
     min-height: 18px;
   }
 }
+
+.garden-view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #dfe5d6;
+  border-radius: 999px;
+  background: #f3f5ec;
+}
+
+.garden-view-switch button {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-brown-soft);
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.garden-view-switch button[aria-pressed="true"] {
+  background: var(--color-green-dark);
+  color: #fffdf7;
+}
+
+.garden-view-switch button:focus-visible,
+.garden-map-control:focus-visible,
+.garden-map-plant-list button:focus-visible,
+.garden-map-selection button:focus-visible,
+.garden-map-empty-state button:focus-visible,
+.garden-map-fallback button:focus-visible {
+  outline: 3px solid #d39755;
+  outline-offset: 3px;
+}
+
+.garden-map {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.garden-map-toolbar {
+  display: flex;
+  min-height: 44px;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.garden-map-control {
+  display: inline-grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  padding: 6px 12px;
+  border: 1px solid #d6ddcb;
+  border-radius: 12px;
+  background: #fffdf7;
+  color: var(--color-green-dark);
+  font-size: 1rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.garden-map-control:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.garden-map-zoom {
+  min-width: 54px;
+  color: var(--color-brown-soft);
+  font-size: 0.82rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.garden-map-viewport {
+  position: relative;
+  width: 100%;
+  min-height: 300px;
+  flex: 1 1 380px;
+  overflow: hidden;
+  border: 1px solid #b7c8a7;
+  border-radius: 17px;
+  background: #a8cd83;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.garden-map-viewport:active {
+  cursor: grabbing;
+}
+
+.garden-map-viewport:focus-visible {
+  outline: 3px solid #d39755;
+  outline-offset: 3px;
+}
+
+.garden-map-canvas-shell,
+.garden-map-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.garden-map-empty-state {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 18px;
+  pointer-events: none;
+  text-align: center;
+}
+
+.garden-map-empty-state p {
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: 13px;
+  background: rgb(255 253 247 / 90%);
+  color: var(--color-green-dark);
+  font-weight: 800;
+}
+
+.garden-map-empty-state button {
+  pointer-events: auto;
+}
+
+.garden-map-selection,
+.garden-map-fallback {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 15px;
+  border: 1px solid #cbd9bd;
+  border-radius: 14px;
+  background: #f3f7ec;
+}
+
+.garden-map-selection h3,
+.garden-map-selection p,
+.garden-map-fallback p {
+  margin: 0;
+}
+
+.garden-map-selection p,
+.garden-map-fallback p {
+  margin-top: 5px;
+  color: var(--color-brown-soft);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.garden-map-selection .button {
+  margin-top: 9px;
+}
+
+.garden-map-plant-list {
+  min-height: 0;
+  flex: 0 1 220px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+
+.garden-map-plant-list h3 {
+  margin: 0 0 9px;
+  color: var(--color-brown);
+  font-size: 0.92rem;
+}
+
+.garden-map-plant-list > p {
+  margin: 0;
+  color: var(--color-brown-soft);
+  font-size: 0.84rem;
+}
+
+.garden-map-plant-list ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.garden-map-plant-list li {
+  min-width: 0;
+}
+
+.garden-map-plant-list li button {
+  display: grid;
+  width: 100%;
+  min-height: 58px;
+  gap: 3px;
+  padding: 9px 11px;
+  border: 1px solid #e3dece;
+  border-radius: 12px;
+  background: #fffdf7;
+  color: var(--color-brown);
+  cursor: pointer;
+  text-align: left;
+}
+
+.garden-map-plant-list li button[aria-pressed="true"] {
+  border-color: #8da77b;
+  background: #edf4e5;
+}
+
+.garden-map-plant-list li button span {
+  color: var(--color-brown-soft);
+  font-size: 0.77rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.garden-map-fallback {
+  margin-top: 12px;
+  background: #f7f2e3;
+}
+
+.garden-view-notice {
+  margin: 8px 0 0;
+  color: var(--color-brown-soft);
+  font-size: 0.78rem;
+}
+
+.full-page-garden .garden-map {
+  height: clamp(500px, 68vh, 850px);
+}
+
+.expanded-garden .garden-map {
+  height: 100%;
+}
+
+.expanded-garden .garden-map-viewport {
+  min-height: 220px;
+  flex-basis: 260px;
+}
+
+.expanded-garden .garden-map-plant-list {
+  flex-basis: 140px;
+}
+
+@media (max-width: 700px) {
+  .garden-heading-actions {
+    gap: 7px;
+  }
+
+  .garden-view-switch button {
+    min-height: 40px;
+    padding-inline: 10px;
+  }
+
+  .garden-map-toolbar {
+    gap: 5px;
+  }
+
+  .garden-map-viewport {
+    min-height: 270px;
+    flex-basis: 42vh;
+  }
+
+  .full-page-garden .garden-map {
+    height: auto;
+  }
+
+  .full-page-garden .garden-map-viewport {
+    min-height: 260px;
+    flex-basis: 300px;
+  }
+}
+
+@media (max-width: 560px) {
+  .garden-panel > .panel-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .garden-panel > .panel-heading > div:first-child {
+    min-width: 0;
+  }
+
+  .garden-heading-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
