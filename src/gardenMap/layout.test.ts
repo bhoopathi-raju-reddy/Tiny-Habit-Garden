@@ -101,6 +101,28 @@ describe("garden map layout", () => {
     expect(layout.tileRoles.flat()).toContain("border");
   });
 
+  it("builds only reserved lanes and outer grass as decoration space", () => {
+    const layout = getMapLayout();
+    const plot = layout.plots.find((candidate) => candidate.tier === "easy")!;
+    const sameRowPlots = layout.plots
+      .filter((candidate) => candidate.row === plot.row)
+      .sort((left, right) => left.x - right.x);
+    const outerLeft = Math.min(...layout.plots.map((candidate) => candidate.x));
+    const firstGapX = sameRowPlots[0]!.x + sameRowPlots[0]!.w;
+    const firstGapY = sameRowPlots[0]!.y;
+    const lane = layout.decorLanes[0]!;
+
+    expect(GARDEN_MAP_CONFIG.mapMarginTiles).toBeGreaterThanOrEqual(4);
+    expect(layout.buildable[lane.y]![lane.x]).toBe(true);
+    expect(layout.buildable[plot.y]![outerLeft - 1]).toBe(true);
+    expect(layout.buildable[plot.y]![plot.x]).toBe(false);
+    expect(layout.buildable[firstGapY]![firstGapX]).toBe(false);
+    expect(layout.buildable[0]![0]).toBe(false);
+    expect(layout.buildable).toHaveLength(layout.heightTiles);
+    expect(layout.buildable.every((row) => row.length === layout.widthTiles))
+      .toBe(true);
+  });
+
   it("returns plots by stable tier slot and hit-tests their tile bounds", () => {
     const plot = getPlotForSlot("medium", 23);
     expect(plot).not.toBeNull();

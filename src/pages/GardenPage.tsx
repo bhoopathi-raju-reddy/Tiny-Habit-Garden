@@ -7,6 +7,7 @@ type GardenPageProps = {
   habits: GardenHabit[];
   today: string;
   timeOfDay: TimeOfDaySlot;
+  storageOwnerId?: string | null;
   onPlantFirstHabit: () => void;
   onToggleToday: (habitId: string) => void | Promise<void>;
   onArchive: (
@@ -21,6 +22,7 @@ export default function GardenPage({
   habits,
   today,
   timeOfDay,
+  storageOwnerId = null,
   onPlantFirstHabit,
   onToggleToday,
   onArchive,
@@ -40,6 +42,7 @@ export default function GardenPage({
           habits={habits}
           today={today}
           timeOfDay={timeOfDay}
+          storageOwnerId={storageOwnerId}
           onPlantFirstHabit={onPlantFirstHabit}
           onToggleToday={onToggleToday}
           panelTitle="Garden scene"

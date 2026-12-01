@@ -6,6 +6,7 @@ import type {
   PlantSpeciesId,
 } from "../logic/types.js";
 import { GARDEN_MAP_CONFIG } from "./config.js";
+import { DECOR_CONFIG } from "../decor/config.js";
 import {
   resolveGardenMapAsset,
   type GardenMapSpriteAsset,
@@ -23,6 +24,18 @@ import type {
   GardenMapTileRole,
 } from "./layout.js";
 import type { TimeOfDaySlot } from "../logic/gardenLogic.js";
+import { getDecorPiece } from "../decor/catalog.js";
+import {
+  findClosestDecorSprite,
+  getDecorPalette,
+  getPlaceholderFrame,
+} from "../decor/art.js";
+import type { PlacedPiece } from "../decor/placement.js";
+import {
+  expandDecorDirtyTiles,
+  type DecorTile,
+  type DecorVariant,
+} from "../decor/shapes.js";
 
 export type GardenMapVisualPlant = GardenMapPlantAssignment & {
   stage: GrowthStage;
@@ -41,6 +54,15 @@ export type GardenMapFrameOptions = {
   selectedPlot: GardenMapPlot | null;
   hoveredPlot: GardenMapPlot | null;
   hoverLabel: string;
+  decorations: readonly PlacedPiece[];
+  decorationLayer: HTMLCanvasElement;
+  decorateMode: boolean;
+  cursorTile: DecorTile | null;
+  ghost: {
+    piece: PlacedPiece;
+    variant: DecorVariant;
+    valid: boolean;
+  } | null;
 };
 
 const TERRAIN_COLORS: Record<GardenMapTileRole, string[]> = {
@@ -193,6 +215,223 @@ export function createTerrainLayer(
     }
   }
   return canvas;
+}
+
+export function createDecorationLayer(
+  layout: GardenMapLayout,
+): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = layout.widthTiles * GARDEN_MAP_CONFIG.tileSize;
+  canvas.height = layout.heightTiles * GARDEN_MAP_CONFIG.tileSize;
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("The garden map decoration canvas is unavailable.");
+  }
+  context.imageSmoothingEnabled = false;
+  return canvas;
+}
+
+function drawPixelMap(
+  context: CanvasRenderingContext2D,
+  pixels: readonly string[],
+  palette: Readonly<Record<string, string>>,
+  left: number,
+  top: number,
+  width: number,
+  height: number,
+): void {
+  const pixelWidth = width / (pixels[0]?.length ?? 1);
+  const pixelHeight = height / pixels.length;
+  for (let row = 0; row < pixels.length; row += 1) {
+    const line = pixels[row]!;
+    for (let column = 0; column < line.length; column += 1) {
+      const color = palette[line[column]!];
+      if (!color) continue;
+      context.fillStyle = color;
+      context.fillRect(
+        left + column * pixelWidth,
+        top + row * pixelHeight,
+        pixelWidth,
+        pixelHeight,
+      );
+    }
+  }
+}
+
+function drawDecoration(
+  context: CanvasRenderingContext2D,
+  piece: PlacedPiece,
+  variant: DecorVariant | undefined,
+  images: ReadonlyMap<string, HTMLImageElement>,
+  waterFrame: number,
+): void {
+  if (!variant || variant.kind === "invalid-overlay") return;
+  const definition = getDecorPiece(piece.pieceId);
+  if (!definition) return;
+  const tileSize = GARDEN_MAP_CONFIG.tileSize;
+  const left = piece.x * tileSize;
+  const top = piece.y * tileSize;
+  const width = definition.footprint.width * tileSize;
+  const height = definition.footprint.height * tileSize;
+
+  const sprite = findClosestDecorSprite(piece.pieceId, variant);
+  const image = sprite ? images.get(sprite.path) : undefined;
+  if (sprite && image?.complete && image.naturalWidth > 0) {
+    context.drawImage(image, left, top, width, height);
+    if (sprite.recolor) {
+      const palette = getDecorPalette(piece.pieceId);
+      context.save();
+      context.globalCompositeOperation = "source-atop";
+      context.fillStyle = Object.values(palette)[0]!;
+      context.fillRect(left, top, width, height);
+      context.restore();
+    }
+    return;
+  }
+
+  const pixels = getPlaceholderFrame(piece.pieceId, variant, waterFrame);
+  if (pixels) {
+    drawPixelMap(
+      context,
+      pixels,
+      getDecorPalette(piece.pieceId),
+      left,
+      top,
+      width,
+      height,
+    );
+  }
+}
+
+function getPieceBounds(piece: PlacedPiece): {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+} {
+  const size = GARDEN_MAP_CONFIG.tileSize;
+  const footprint = getDecorPiece(piece.pieceId)?.footprint ??
+    DECOR_CONFIG.defaultFootprint;
+  return {
+    left: piece.x * size,
+    top: piece.y * size,
+    right: (piece.x + footprint.width) * size,
+    bottom: (piece.y + footprint.height) * size,
+  };
+}
+
+export function redrawDecorationLayer(
+  canvas: HTMLCanvasElement,
+  layout: GardenMapLayout,
+  pieces: readonly PlacedPiece[],
+  variants: ReadonlyMap<string, DecorVariant>,
+  images: ReadonlyMap<string, HTMLImageElement>,
+  dirtyTiles?: readonly DecorTile[],
+  waterFrame = 0,
+): void {
+  const context = canvas.getContext("2d");
+  if (!context) {
+    throw new Error("The garden map decoration canvas is unavailable.");
+  }
+  context.imageSmoothingEnabled = false;
+
+  if (!dirtyTiles) {
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    const sorted = [...pieces].sort((left, right) => {
+      const leftBounds = getPieceBounds(left);
+      const rightBounds = getPieceBounds(right);
+      return leftBounds.bottom - rightBounds.bottom ||
+        leftBounds.left - rightBounds.left;
+    });
+    for (const piece of sorted) {
+      drawDecoration(context, piece, variants.get(piece.id), images, waterFrame);
+    }
+    return;
+  }
+
+  const tileSize = GARDEN_MAP_CONFIG.tileSize;
+  for (const tile of expandDecorDirtyTiles(dirtyTiles)) {
+    if (
+      tile.x < 0 ||
+      tile.y < 0 ||
+      tile.x >= layout.widthTiles ||
+      tile.y >= layout.heightTiles
+    ) {
+      continue;
+    }
+    const left = tile.x * tileSize;
+    const top = tile.y * tileSize;
+    context.save();
+    context.beginPath();
+    context.rect(left, top, tileSize, tileSize);
+    context.clip();
+    context.clearRect(left, top, tileSize, tileSize);
+    for (const piece of pieces) {
+      const bounds = getPieceBounds(piece);
+      if (
+        bounds.left < left + tileSize &&
+        bounds.right > left &&
+        bounds.top < top + tileSize &&
+        bounds.bottom > top
+      ) {
+        drawDecoration(
+          context,
+          piece,
+          variants.get(piece.id),
+          images,
+          waterFrame,
+        );
+      }
+    }
+    context.restore();
+  }
+}
+
+export function getDecorationChangedTiles(
+  previousPieces: readonly PlacedPiece[],
+  nextPieces: readonly PlacedPiece[],
+  previousVariants: ReadonlyMap<string, DecorVariant>,
+  nextVariants: ReadonlyMap<string, DecorVariant>,
+): DecorTile[] {
+  const changedIds = new Set<string>();
+  const previousById = new Map(previousPieces.map((piece) => [piece.id, piece]));
+  const nextById = new Map(nextPieces.map((piece) => [piece.id, piece]));
+  for (const id of new Set([...previousById.keys(), ...nextById.keys()])) {
+    if (
+      JSON.stringify(previousById.get(id)) !==
+      JSON.stringify(nextById.get(id))
+    ) {
+      changedIds.add(id);
+    }
+  }
+  for (const id of new Set([...previousVariants.keys(), ...nextVariants.keys()])) {
+    if (
+      JSON.stringify(previousVariants.get(id)) !==
+      JSON.stringify(nextVariants.get(id))
+    ) {
+      changedIds.add(id);
+    }
+  }
+
+  const tiles = new Map<string, DecorTile>();
+  for (const id of changedIds) {
+    const oldPiece = previousById.get(id);
+    const newPiece = nextById.get(id);
+    for (const piece of [oldPiece, newPiece]) {
+      if (!piece) continue;
+      const bounds = getPieceBounds(piece);
+      const left = Math.floor(bounds.left / GARDEN_MAP_CONFIG.tileSize);
+      const top = Math.floor(bounds.top / GARDEN_MAP_CONFIG.tileSize);
+      const right = Math.ceil(bounds.right / GARDEN_MAP_CONFIG.tileSize);
+      const bottom = Math.ceil(bounds.bottom / GARDEN_MAP_CONFIG.tileSize);
+      for (let y = top; y < bottom; y += 1) {
+        for (let x = left; x < right; x += 1) {
+          tiles.set(`${x},${y}`, { x, y });
+        }
+      }
+    }
+  }
+  return [...tiles.values()];
 }
 
 function getPlantPalette(
@@ -783,13 +1022,107 @@ export function drawGardenMapFrame(
   context.scale(camera.scale, camera.scale);
   context.drawImage(terrain, 0, 0);
 
-  const depthSortedPlants = [...options.plants].sort(
-    (left, right) =>
-      left.plot.y + left.plot.h - (right.plot.y + right.plot.h) ||
-      left.plot.x - right.plot.x,
-  );
-  for (const plant of depthSortedPlants) {
-    drawPlant(context, plant, images, options.today);
+  if (options.decorateMode) {
+    const tileSize = GARDEN_MAP_CONFIG.tileSize;
+    for (let y = 0; y < options.layout.heightTiles; y += 1) {
+      for (let x = 0; x < options.layout.widthTiles; x += 1) {
+        if (!options.layout.buildable[y]![x]) {
+          context.fillStyle = "rgba(42, 48, 37, 0.2)";
+          context.fillRect(x * tileSize, y * tileSize, tileSize, tileSize);
+        }
+      }
+    }
+  }
+
+  const renderables = [
+    ...options.plants.map((plant) => ({
+      kind: "plant" as const,
+      bottom: plant.plot.y + plant.plot.h,
+      x: plant.plot.x,
+      plant,
+    })),
+    ...options.decorations.flatMap((piece) => {
+      const definition = getDecorPiece(piece.pieceId);
+      return definition
+        ? [{
+            kind: "decoration" as const,
+            bottom: piece.y + definition.footprint.height,
+            x: piece.x,
+            piece,
+          }]
+        : [];
+    }),
+  ].sort((left, right) => left.bottom - right.bottom || left.x - right.x);
+
+  for (const renderable of renderables) {
+    if (renderable.kind === "plant") {
+      drawPlant(context, renderable.plant, images, options.today);
+      continue;
+    }
+    const piece = renderable.piece;
+    const definition = getDecorPiece(piece.pieceId);
+    if (!definition) continue;
+    const tileSize = GARDEN_MAP_CONFIG.tileSize;
+    const left = piece.x * tileSize;
+    const top = piece.y * tileSize;
+    const width = definition.footprint.width * tileSize;
+    const height = definition.footprint.height * tileSize;
+    context.drawImage(
+      options.decorationLayer,
+      left,
+      top,
+      width,
+      height,
+      left,
+      top,
+      width,
+      height,
+    );
+  }
+
+  if (options.decorateMode) {
+    const tileSize = GARDEN_MAP_CONFIG.tileSize;
+    const dotSize = GARDEN_MAP_CONFIG.terrainPixelSize;
+    for (let y = 0; y < options.layout.heightTiles; y += 1) {
+      for (let x = 0; x < options.layout.widthTiles; x += 1) {
+        if (!options.layout.buildable[y]![x]) continue;
+        context.fillStyle = "rgba(255, 253, 247, 0.56)";
+        context.fillRect(
+          x * tileSize + tileSize / 2 - dotSize / 2,
+          y * tileSize + tileSize / 2 - dotSize / 2,
+          dotSize,
+          dotSize,
+        );
+      }
+    }
+    if (options.ghost) {
+      const { piece, variant, valid } = options.ghost;
+      const bounds = getPieceBounds(piece);
+      if (valid) {
+        context.save();
+        context.globalAlpha = 0.72;
+        drawDecoration(context, piece, variant, images, 0);
+        context.restore();
+      } else {
+        context.fillStyle = "rgba(173, 91, 67, 0.42)";
+        context.fillRect(
+          bounds.left,
+          bounds.top,
+          bounds.right - bounds.left,
+          bounds.bottom - bounds.top,
+        );
+      }
+    }
+    if (options.cursorTile) {
+      context.strokeStyle = "#fff4b7";
+      context.lineWidth = 2 / camera.scale;
+      context.strokeRect(
+        options.cursorTile.x * tileSize + context.lineWidth / 2,
+        options.cursorTile.y * tileSize + context.lineWidth / 2,
+        tileSize - context.lineWidth,
+        tileSize - context.lineWidth,
+      );
+    }
   }
 
   if (options.selectedPlot) {

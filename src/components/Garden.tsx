@@ -36,6 +36,7 @@ type GardenProps = {
   timeOfDay?: TimeOfDaySlot;
   onPlantFirstHabit: () => void;
   onToggleToday?: (habitId: string) => void | Promise<void>;
+  storageOwnerId?: string | null;
   panelTitle?: string;
   allowMapView?: boolean;
   onExpand?: (trigger: HTMLButtonElement) => void;
@@ -142,6 +143,7 @@ export default function Garden({
   timeOfDay = "afternoon",
   onPlantFirstHabit,
   onToggleToday,
+  storageOwnerId = null,
   panelTitle = "Your garden",
   allowMapView = false,
   onExpand,
@@ -396,6 +398,7 @@ export default function Garden({
             habits={activeHabits}
             today={today}
             timeOfDay={timeOfDay}
+            storageOwnerId={storageOwnerId}
             onPlantFirstHabit={onPlantFirstHabit}
             onToggleToday={onToggleToday}
             onRenderError={handleMapRenderError}

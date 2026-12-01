@@ -34,6 +34,7 @@ export type GardenMapLayout = {
   plots: GardenMapPlot[];
   decorLanes: GardenMapRect[];
   tileRoles: GardenMapTileRole[][];
+  buildable: boolean[][];
 };
 
 export type GardenMapPlantAssignment = {
@@ -120,6 +121,27 @@ function buildTileRoles(
   return roles;
 }
 
+function buildBuildableMask(
+  widthTiles: number,
+  heightTiles: number,
+  plots: GardenMapPlot[],
+  tileRoles: GardenMapTileRole[][],
+): boolean[][] {
+  const left = Math.min(...plots.map((plot) => plot.x));
+  const top = Math.min(...plots.map((plot) => plot.y));
+  const right = Math.max(...plots.map((plot) => plot.x + plot.w));
+  const bottom = Math.max(...plots.map((plot) => plot.y + plot.h));
+
+  return Array.from({ length: heightTiles }, (_, y) =>
+    Array.from({ length: widthTiles }, (_, x) => {
+      const role = tileRoles[y]![x]!;
+      return role === "path" ||
+        (role === "grass" &&
+          (x < left || x >= right || y < top || y >= bottom));
+    }),
+  );
+}
+
 export function getMapLayout(
   config: GardenMapConfig = GARDEN_MAP_CONFIG,
 ): GardenMapLayout {
@@ -178,18 +200,25 @@ export function getMapLayout(
   });
 
   const heightTiles = nextRowY + edgeSpace;
+  const tileRoles = buildTileRoles(
+    widthTiles,
+    heightTiles,
+    plots,
+    decorLanes,
+    config,
+  );
   return {
     widthTiles,
     heightTiles,
     rows,
     plots,
     decorLanes,
-    tileRoles: buildTileRoles(
+    tileRoles,
+    buildable: buildBuildableMask(
       widthTiles,
       heightTiles,
       plots,
-      decorLanes,
-      config,
+      tileRoles,
     ),
   };
 }

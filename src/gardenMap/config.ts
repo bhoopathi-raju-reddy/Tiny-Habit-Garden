@@ -21,7 +21,7 @@ export type GardenMapConfig = {
 
 export const GARDEN_MAP_CONFIG: GardenMapConfig = {
   tileSize: 16,
-  mapMarginTiles: 3,
+  mapMarginTiles: 4,
   borderThicknessTiles: 1,
   plotGapTiles: 1,
   pathLaneHeightTiles: 2,

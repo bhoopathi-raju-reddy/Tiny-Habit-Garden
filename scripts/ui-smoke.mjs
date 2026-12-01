@@ -7,9 +7,9 @@ import { chromium } from "playwright";
 const baseUrl = new URL(
   process.env.UI_BASE_URL ?? "http://localhost:4173/Tiny-Habit-Garden/",
 );
-const screenshotDirectory = fileURLToPath(
-  new URL("../review-screenshots/", import.meta.url),
-);
+const screenshotDirectory = process.env.UI_SCREENSHOT_DIR
+  ? path.resolve(process.env.UI_SCREENSHOT_DIR)
+  : fileURLToPath(new URL("../review-screenshots/", import.meta.url));
 const errors = [];
 const failedResponses = [];
 const browser = await chromium.launch({ headless: true });
@@ -208,6 +208,79 @@ try {
     wheelZoom,
   );
   await page.getByRole("button", { name: "Fit garden" }).click();
+
+  await page.getByRole("button", { name: "Decorate" }).click();
+  await page.getByRole("button", { name: "Place", exact: true }).click();
+  await emptyMapViewport.focus();
+  await page.keyboard.press("Enter");
+  await page.getByText("1 of 500 decorations", { exact: false }).waitFor();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:decorations:v1:guest") ?? "null",
+    );
+    return saved?.version === 1 && saved?.pieces?.length === 1;
+  });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:decorations:v1:guest") ?? "null",
+    );
+    return saved?.pieces?.length === 0;
+  });
+  await page.getByRole("button", { name: "Redo" }).click();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:decorations:v1:guest") ?? "null",
+    );
+    return saved?.pieces?.length === 1;
+  });
+  await page.reload();
+  await page.locator(".garden-map-canvas").waitFor();
+  await page.getByRole("button", { name: "Decorate" }).click();
+  await page.getByText("1 of 500 decorations", { exact: false }).waitFor();
+  assert.equal(
+    await page.getByRole("button", { name: "Undo" }).isDisabled(),
+    true,
+    "Decoration undo history is session-only and resets after refresh",
+  );
+  await page.getByRole("button", { name: "Signpost", exact: true }).click();
+  await emptyMapViewport.focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.getByLabel("Signpost label").fill("Quiet corner");
+  await page.getByRole("button", { name: "Save label" }).click();
+  await page
+    .locator("#garden-map-decoration-list li")
+    .filter({ hasText: "Signpost, labelled Quiet corner" })
+    .waitFor({ state: "attached" });
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator(".garden-map-clear-dialog").evaluate((dialog) => dialog.open),
+    false,
+    "The clear confirmation should close with Escape",
+  );
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.textContent?.trim()),
+    "Clear all",
+    "Closing the clear confirmation should restore focus",
+  );
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await page.getByRole("button", { name: "Clear decorations", exact: true }).click();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:decorations:v1:guest") ?? "null",
+    );
+    return saved?.pieces?.length === 0;
+  });
+  await page.getByRole("button", { name: "Undo" }).click();
+  await page.waitForFunction(() => {
+    const saved = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:decorations:v1:guest") ?? "null",
+    );
+    return saved?.pieces?.length === 2;
+  });
+  await page.getByRole("button", { name: "Done decorating" }).click();
   await page.getByRole("button", { name: "Postcard", exact: true }).click();
   await page.locator(".garden-scene").waitFor();
   await page.waitForFunction(
@@ -458,7 +531,7 @@ try {
     );
   }
 
-  for (const width of [320, 375, 600]) {
+  for (const width of [320, 375, 600, 768]) {
     await page.setViewportSize({ width, height: 820 });
     for (const pathname of [
       "",
@@ -510,6 +583,107 @@ try {
         );
       }
     }
+  }
+
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto(route("garden"));
+    await page.locator(".full-garden-page").waitFor();
+    const gardenScroll = await page.evaluate(() => {
+      const scroller = document.scrollingElement;
+      const mainBottom =
+        document.querySelector("#page-content").getBoundingClientRect().bottom +
+        scroller.scrollTop;
+      window.scrollTo(0, scroller.scrollHeight);
+      return {
+        mainBottom,
+        documentBottom: scroller.scrollHeight,
+        reachedPageEnd:
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
+      };
+    });
+    assert.ok(
+      gardenScroll.mainBottom <= gardenScroll.documentBottom + 1,
+      `Garden content is clipped at ${viewport.width}px`,
+    );
+    assert.equal(
+      gardenScroll.reachedPageEnd,
+      true,
+      `Garden page cannot scroll to its end at ${viewport.width}px`,
+    );
+    await page.screenshot({
+      path: path.join(
+        screenshotDirectory,
+        `garden-page-end-${viewport.width}x${viewport.height}.png`,
+      ),
+    });
+  }
+
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 768, height: 1024 },
+    { width: 390, height: 844 },
+  ]) {
+    const seededContext = await createSeededContext(
+      60,
+      viewport.width,
+      viewport.height,
+    );
+    const seededPage = await seededContext.newPage();
+    watchPage(seededPage);
+    await seededPage.goto(route("habits"));
+    const lastHabitRow = seededPage.locator(".habit-table tbody tr").last();
+    await lastHabitRow.waitFor();
+    const tableScroll = await seededPage.evaluate(() => {
+      const scroller = document.scrollingElement;
+      const table = document.querySelector(".habit-table-scroll");
+      const lastRow = document.querySelector(
+        ".habit-table tbody tr:last-child",
+      );
+      const metrics = {
+        tableHeight: table.clientHeight,
+        tableContentHeight: table.scrollHeight,
+        documentHeight: scroller.scrollHeight,
+        lastRowBottom: lastRow.getBoundingClientRect().bottom + scroller.scrollTop,
+        documentWidth: document.documentElement.scrollWidth,
+        viewportWidth: document.documentElement.clientWidth,
+      };
+      window.scrollTo(0, scroller.scrollHeight);
+      return {
+        ...metrics,
+        documentEndReached:
+          scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 1,
+      };
+    });
+    assert.ok(
+      tableScroll.tableHeight >= tableScroll.tableContentHeight,
+      `Habit list needs nested vertical scrolling at ${viewport.width}px`,
+    );
+    assert.equal(
+      tableScroll.documentWidth,
+      tableScroll.viewportWidth,
+      `Habit list creates page-width overflow at ${viewport.width}px`,
+    );
+    assert.ok(
+      tableScroll.lastRowBottom <= tableScroll.documentHeight + 1,
+      `Last habit row is clipped at ${viewport.width}px`,
+    );
+    assert.equal(
+      tableScroll.documentEndReached,
+      true,
+      `Habits page cannot scroll to its end at ${viewport.width}px`,
+    );
+    await seededPage.screenshot({
+      path: path.join(
+        screenshotDirectory,
+        `habits-page-end-${viewport.width}x${viewport.height}.png`,
+      ),
+    });
+    await seededContext.close();
   }
 
   await page.setViewportSize({ width: 1100, height: 900 });
@@ -1018,4 +1192,4 @@ try {
 }
 
 console.log("Playwright UI checks passed.");
-console.log("Screenshots saved to ./review-screenshots/.");
+console.log(`Screenshots saved to ${screenshotDirectory}.`);

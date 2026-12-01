@@ -1079,7 +1079,7 @@
   flex-wrap: wrap;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 900px) {
   .habit-table-toolbar {
     align-items: flex-start;
     flex-direction: column;
@@ -2384,7 +2384,7 @@
 }
 
 @media (min-width: 1100px) and (min-height: 520px) {
-  .app-shell[data-page="garden"] {
+  .app-shell-dashboard[data-page="garden"] {
     display: grid;
     width: 100%;
     height: 100vh;
@@ -2396,51 +2396,51 @@
     padding: 16px 20px;
   }
 
-  .app-shell[data-page="garden"] .app-header {
+  .app-shell-dashboard[data-page="garden"] .app-header {
     min-height: 54px;
     margin-bottom: 0;
   }
 
-  .app-shell[data-page="garden"] .brand {
+  .app-shell-dashboard[data-page="garden"] .brand {
     gap: 13px;
   }
 
-  .app-shell[data-page="garden"] .brand-mark {
+  .app-shell-dashboard[data-page="garden"] .brand-mark {
     width: 52px;
     height: 52px;
     border-radius: 16px;
     font-size: 27px;
   }
 
-  .app-shell[data-page="garden"] .brand-name {
+  .app-shell-dashboard[data-page="garden"] .brand-name {
     font-size: 1.12rem;
   }
 
-  .app-shell[data-page="garden"] .brand-note {
+  .app-shell-dashboard[data-page="garden"] .brand-note {
     font-size: 0.82rem;
   }
 
-  .app-shell[data-page="garden"] .header-right {
+  .app-shell-dashboard[data-page="garden"] .header-right {
     gap: 18px;
   }
 
-  .app-shell[data-page="garden"] .header-note {
+  .app-shell-dashboard[data-page="garden"] .header-note {
     text-align: right;
   }
 
-  .app-shell[data-page="garden"] .header-note time {
+  .app-shell-dashboard[data-page="garden"] .header-note time {
     color: var(--color-green-dark);
     font-size: 0.9rem;
     font-weight: 800;
   }
 
-  .app-shell[data-page="garden"] .header-note p {
+  .app-shell-dashboard[data-page="garden"] .header-note p {
     margin: 3px 0 0;
     font-size: 0.76rem;
   }
 
-  .app-shell[data-page="garden"] .account-control > .button,
-  .app-shell[data-page="garden"] .account-control > button {
+  .app-shell-dashboard[data-page="garden"] .account-control > .button,
+  .app-shell-dashboard[data-page="garden"] .account-control > button {
     min-height: 40px;
     padding: 0 17px;
     border: 1px solid #ded8c9;
@@ -2450,7 +2450,7 @@
     box-shadow: none;
   }
 
-  .app-shell[data-page="garden"] .add-habit-collapsed {
+  .app-shell-dashboard[data-page="garden"] .add-habit-collapsed {
     min-height: 56px;
     padding: 9px 16px;
     border-color: #e6dfd0;
@@ -2459,57 +2459,57 @@
     font-size: 0.9rem;
   }
 
-  .app-shell[data-page="garden"] .add-habit-plus {
+  .app-shell-dashboard[data-page="garden"] .add-habit-plus {
     width: 36px;
     height: 36px;
     border-radius: 12px;
     font-size: 1.45rem;
   }
 
-  .app-shell[data-page="garden"] .add-habit-action {
+  .app-shell-dashboard[data-page="garden"] .add-habit-action {
     font-size: 0.88rem;
   }
 
-  .app-shell[data-page="garden"] .add-habit-area > .habit-form {
+  .app-shell-dashboard[data-page="garden"] .add-habit-area > .habit-form {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px 12px;
     padding: 12px 14px;
   }
 
-  .app-shell[data-page="garden"] .add-habit-area .habit-form-title {
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .habit-form-title {
     display: none;
   }
 
-  .app-shell[data-page="garden"] .add-habit-area .habit-form-row,
-  .app-shell[data-page="garden"] .add-habit-area .habit-form-options,
-  .app-shell[data-page="garden"] .add-habit-area .habit-form-cancel,
-  .app-shell[data-page="garden"] .add-habit-area .form-message {
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .habit-form-row,
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .habit-form-options,
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .habit-form-cancel,
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .form-message {
     grid-column: 1 / -1;
   }
 
-  .app-shell[data-page="garden"] .add-habit-area .habit-form-options {
+  .app-shell-dashboard[data-page="garden"] .add-habit-area .habit-form-options {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .app-shell[data-page="garden"] .habit-form-control {
+  .app-shell-dashboard[data-page="garden"] .habit-form-control {
     gap: 4px;
     font-size: 0.78rem;
   }
 
-  .app-shell[data-page="garden"] .habit-form-control input[type="date"],
-  .app-shell[data-page="garden"] .habit-form-control input[type="text"],
-  .app-shell[data-page="garden"] .habit-form-control textarea {
+  .app-shell-dashboard[data-page="garden"] .habit-form-control input[type="date"],
+  .app-shell-dashboard[data-page="garden"] .habit-form-control input[type="text"],
+  .app-shell-dashboard[data-page="garden"] .habit-form-control textarea {
     min-height: 38px;
     padding: 6px 9px;
   }
 
-  .app-shell[data-page="garden"] .habit-form-control textarea {
+  .app-shell-dashboard[data-page="garden"] .habit-form-control textarea {
     min-height: 52px;
   }
 }
 
 @media (max-width: 1099px), (max-height: 519px) {
-  .app-shell[data-page="garden"] {
+  .app-shell-dashboard[data-page="garden"] {
     min-height: 100vh;
     height: auto;
     overflow: visible;
@@ -3317,6 +3317,8 @@
 
 .garden-view-switch button:focus-visible,
 .garden-map-control:focus-visible,
+.garden-map-decor-panel button:focus-visible,
+.garden-map-signpost-form input:focus-visible,
 .garden-map-plant-list button:focus-visible,
 .garden-map-selection button:focus-visible,
 .garden-map-empty-state button:focus-visible,
@@ -3361,6 +3363,174 @@
 .garden-map-control:disabled {
   cursor: not-allowed;
   opacity: 0.5;
+}
+
+.garden-map-decor-panel {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #cbd9bd;
+  border-radius: 14px;
+  background: #f3f7ec;
+}
+
+.garden-map-decor-tools,
+.garden-map-decor-palette fieldset > div,
+.garden-map-signpost-form {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.garden-map-decor-panel button {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 7px 11px;
+  border: 1px solid #d6ddcb;
+  border-radius: 10px;
+  background: #fffdf7;
+  color: var(--color-green-dark);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.garden-map-decor-panel button[aria-pressed="true"] {
+  border-color: #708d5b;
+  background: #e4eedb;
+}
+
+.garden-map-decor-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.garden-map-decor-palette {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 8px;
+}
+
+.garden-map-decor-palette fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #d6ddcb;
+  border-radius: 10px;
+}
+
+.garden-map-decor-palette legend {
+  padding: 0 5px;
+  color: var(--color-brown);
+  font-size: 0.79rem;
+  font-weight: 800;
+}
+
+.garden-map-decor-status,
+.garden-map-decor-message {
+  min-height: 1.25em;
+  margin: 0;
+  color: var(--color-brown-soft);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.garden-map-decor-message {
+  color: #8a543c;
+}
+
+.garden-map-storage-issue {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e6c6b5;
+  border-radius: 10px;
+  background: #fff3ec;
+  color: #754731;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.garden-map-signpost-form {
+  padding-top: 9px;
+  border-top: 1px solid #d6ddcb;
+}
+
+.garden-map-signpost-form label {
+  font-weight: 800;
+}
+
+.garden-map-signpost-form input {
+  min-width: min(100%, 190px);
+  min-height: 40px;
+  padding: 7px 9px;
+  border: 1px solid #aebda1;
+  border-radius: 9px;
+  color: var(--color-brown);
+  font: inherit;
+}
+
+.garden-map-signpost-form span,
+.garden-map-signpost-form p {
+  margin: 0;
+  color: var(--color-brown-soft);
+  font-size: 0.78rem;
+}
+
+.garden-map-clear-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-width: 100%;
+  padding: 20px;
+  border: 1px solid #cbd9bd;
+  border-radius: 16px;
+  background: #fffdf7;
+  color: var(--color-brown);
+}
+
+.garden-map-clear-dialog::backdrop {
+  background: rgb(36 48 32 / 52%);
+}
+
+.garden-map-clear-dialog h3,
+.garden-map-clear-dialog p {
+  margin: 0 0 12px;
+}
+
+.garden-map-clear-dialog p {
+  color: var(--color-brown-soft);
+  line-height: 1.5;
+}
+
+.garden-map-clear-dialog > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.garden-map-clear-dialog button {
+  min-height: 42px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #d6ddcb;
+  border-radius: 10px;
+  background: #fffdf7;
+  color: var(--color-green-dark);
+  font: inherit;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.garden-map-clear-dialog button:focus-visible {
+  outline: 3px solid #d39755;
+  outline-offset: 3px;
 }
 
 .garden-map-zoom {
@@ -3585,6 +3755,18 @@
 
   .garden-panel > .panel-heading > div:first-child {
     min-width: 0;
+  }
+
+  .garden-map-decor-tools > button {
+    flex: 1 1 auto;
+  }
+
+  .garden-map-decor-palette {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .garden-map-signpost-form > * {
+    flex: 1 1 100%;
   }
 
   .garden-heading-actions {

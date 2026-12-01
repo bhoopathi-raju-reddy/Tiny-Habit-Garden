@@ -414,6 +414,7 @@ function RoutedApp() {
           habits={habits}
           today={today}
           timeOfDay={timeOfDay}
+          storageOwnerId={accountUser?.id ?? null}
           onPlantFirstHabit={focusHabitInput}
           onToggleToday={handleToggleToday}
           onArchive={handleArchiveHabit}
@@ -657,6 +658,7 @@ function RoutedApp() {
                   habits={habits}
                   today={today}
                   timeOfDay={timeOfDay}
+                  storageOwnerId={accountUser?.id ?? null}
                   onPlantFirstHabit={focusHabitInput}
                   onToggleToday={handleToggleToday}
                   onExpand={(trigger) =>
@@ -683,6 +685,7 @@ function RoutedApp() {
                   habits={habits}
                   today={today}
                   timeOfDay={timeOfDay}
+                  storageOwnerId={accountUser?.id ?? null}
                   onPlantFirstHabit={focusHabitInput}
                   onToggleToday={handleToggleToday}
                   allowMapView

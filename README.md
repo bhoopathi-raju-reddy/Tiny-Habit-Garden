@@ -216,7 +216,7 @@ compact dashboard stays in its postcard view. The selected display mode is
 stored separately from garden data, so changing views never rewrites habits or
 check-in history.
 
-The map uses a deterministic 87-by-39 tile layout with 16-pixel world tiles.
+The map uses a deterministic 89-by-41 tile layout with 16-pixel world tiles.
 Easy plots are 2-by-2 tiles, Medium plots 3-by-3, Hard plots 4-by-4, and the
 Savings Rose plot 3-by-3. Plants keep their configured tier-relative slots;
 legacy plants without a slot receive a stable display-only assignment. The
@@ -228,6 +228,39 @@ clear a selection. The canvas is decorative to screen readers; an accessible
 plant list provides each plant's species, growth stage, health, and next
 milestone. If the canvas cannot render, the saved garden remains available in
 Postcard view.
+
+### Garden Map decorations
+
+Choose **Decorate** on the map to place cosmetic paths, fences, hedges,
+streams, and props. Hand pans the map; Place and Erase work on the tile cursor
+or in drag strokes. Arrow keys move the cursor, Enter or Space applies the
+selected tool, and Escape leaves Decorate mode. Connecting pieces shape
+themselves from their four neighbors; a path can cross a straight or end
+section of fence or stream to make a gate or bridge. A crossing stays straight:
+the map prevents changes that would leave it bent, and asks you to remove the
+crossing first.
+
+Only the reserved path lanes and outer grass margin are buildable. Soil plots,
+the border, and other non-buildable ground stay protected. Decorations do not
+change plant health, growth, capacity, or rewards. The catalog is unlimited in
+this phase and the garden holds at most 500 placed pieces. Signpost labels are
+trimmed to 24 characters and displayed as plain text.
+
+Decorations are stored separately from habits and check-in history in this
+browser's local storage. The versioned keys are
+`tiny-habit-garden:decorations:v1:guest` and
+`tiny-habit-garden:decorations:v1:account:<encoded-account-id>`. Account
+decorations remain local to the current browser; they are not sent to the
+account API or synchronized between devices. The first decoration format is
+version 1, so there is no prior decoration data to migrate. Unsupported or
+invalid saved data is left untouched and an error is shown instead of silently
+replacing it.
+
+Piece definitions live in `src/decor/catalog.ts`, placement and label rules in
+`src/decor/placement.ts`, connection masks in `src/decor/shapes.ts`, and
+configuration values in `src/decor/config.ts`. Procedural pixel placeholders
+can be replaced with sprites through the decoration art manifest in
+`src/decor/art.ts`.
 
 ## Plant facts and photos
 
@@ -319,7 +352,8 @@ thirsty, wilting, or resting at these missed-day thresholds:
 A later completion improves health by one state. An unfinished current day is
 not counted as missed. A resting plant stays in the garden and can be replanted
 as a new season. None of these health states reduce a plant's stage, and
-undoing a completion preserves its highest stage.
+undoing a completion recalculates growth from the remaining completion
+history, so a stage only reflects check-ins that are still saved.
 
 One missed day is a streak grace day; the streak continues if the habit is
 completed again before two missed days occur in a row. The garden background
