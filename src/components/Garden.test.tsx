@@ -33,7 +33,6 @@ function renderGarden(habits: GardenHabit[]): string {
   return renderToStaticMarkup(
     <Garden
       habits={habits}
-      growthTotals={{}}
       today={today}
       onPlantFirstHabit={vi.fn()}
     />,

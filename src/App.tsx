@@ -122,9 +122,6 @@ function RoutedApp() {
       items: activeHabits.filter((habit) => habit.kind === "savings"),
     },
   ];
-  const growthTotals = accountUser
-    ? accountGarden.growthTotals
-    : guestGarden.growthTotals;
   const expandedPaneTrigger = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
@@ -415,7 +412,6 @@ function RoutedApp() {
       element: (
         <GardenPage
           habits={habits}
-          growthTotals={growthTotals}
           today={today}
           onPlantFirstHabit={focusHabitInput}
           onArchive={handleArchiveHabit}
@@ -428,7 +424,6 @@ function RoutedApp() {
       element: (
         <HabitsPage
           habits={activeHabits}
-          growthTotals={growthTotals}
           today={today}
           onPlantFirstHabit={focusHabitInput}
           onTryExamples={loadExampleHabits}
@@ -605,7 +600,6 @@ function RoutedApp() {
                                 <HabitCard
                                   key={habit.id}
                                   habit={habit}
-                                  growthTotal={growthTotals[habit.id] ?? 0}
                                   today={today}
                                   streak={calculateStreak(habit, today)}
                                   onToggleToday={() =>
@@ -659,7 +653,6 @@ function RoutedApp() {
               <div className="dashboard-pane garden-pane">
                 <Garden
                   habits={habits}
-                  growthTotals={growthTotals}
                   today={today}
                   onPlantFirstHabit={focusHabitInput}
                   onExpand={(trigger) =>
@@ -669,7 +662,6 @@ function RoutedApp() {
                 <WeeklySummary habits={activeHabits} today={today} />
                 <MilestoneSummary
                   habits={activeHabits}
-                  growthTotals={growthTotals}
                   today={today}
                   onSeeAll={(trigger) => openExpandedPane("tasks", trigger)}
                 />
@@ -688,7 +680,6 @@ function RoutedApp() {
               <div className="expanded-garden">
                 <Garden
                   habits={habits}
-                  growthTotals={growthTotals}
                   today={today}
                   onPlantFirstHabit={focusHabitInput}
                   fullScreen
@@ -706,7 +697,6 @@ function RoutedApp() {
             >
               <ExpandedHabitTable
                 habits={activeHabits}
-                growthTotals={growthTotals}
                 today={today}
                 onPlantFirstHabit={focusHabitInput}
                 onTryExamples={loadExampleHabits}

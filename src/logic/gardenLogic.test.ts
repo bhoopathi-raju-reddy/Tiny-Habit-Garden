@@ -339,9 +339,13 @@ describe("duration, progress, and growth", () => {
     [9, "Leafy plant"],
     [10, "Bloom"],
   ] as const)("uses Easy ongoing threshold %i -> %s", (count, stage) => {
-    expect(getGrowthStage(makeHabit({ growthTotal: count }), startDate)).toBe(
-      stage,
-    );
+    const habit = makeHabit({
+      completions: completionDatesFrom(startDate, count),
+      growthTotal: count,
+    });
+    expect(
+      getGrowthStage(habit, shiftDate(startDate, Math.max(0, count - 1))),
+    ).toBe(stage);
   });
 
   it.each([
@@ -356,8 +360,13 @@ describe("duration, progress, and growth", () => {
   ] as const)("uses Medium ongoing threshold %i -> %s", (count, stage) => {
     expect(
       getGrowthStage(
-        makeHabit({ difficulty: "medium", plantSpecies: "rose-bush", growthTotal: count }),
-        startDate,
+        makeHabit({
+          difficulty: "medium",
+          plantSpecies: "rose-bush",
+          completions: completionDatesFrom(startDate, count),
+          growthTotal: count,
+        }),
+        shiftDate(startDate, Math.max(0, count - 1)),
       ),
     ).toBe(stage);
   });
@@ -412,7 +421,7 @@ describe("duration, progress, and growth", () => {
     expect(getGrowthStage(habit, shiftDate(startDate, 100))).toBe("Big tree");
   });
 
-  it("never shrinks after an undo and keeps the reached timed stage at deadline", () => {
+  it("keeps timed goal stages based on completions, including at the deadline", () => {
     const easyBloom = makeTimedHabitWithRecentCompletions("easy", 100, 62);
     const endDate = easyBloom.endDate!;
     const completedEasy = evaluateHabitStatus(
@@ -428,10 +437,14 @@ describe("duration, progress, and growth", () => {
     ).toBe("Bloom");
     expect(
       getGrowthStage(
-        { ...easyBloom, completions: easyBloom.completions.slice(1) },
+        {
+          ...easyBloom,
+          completions: easyBloom.completions.slice(0, 59),
+          growthTotal: 999,
+        },
         endDate,
       ),
-    ).toBe("Bloom");
+    ).toBe("Leafy plant");
 
     const mediumYoung = makeTimedHabitWithRecentCompletions("medium", 100, 40);
     const completedMedium = evaluateHabitStatus(
@@ -445,6 +458,28 @@ describe("duration, progress, and growth", () => {
         shiftDate(mediumYoung.endDate!, GARDEN_RULES.calendar.dayIncrement),
       ),
     ).toBe("Young plant");
+  });
+
+  it("reverses ongoing growth and next milestones when a check-in is undone", () => {
+    const habit = makeHabit({
+      completions: completionDatesFrom(startDate, 4),
+      growthTotal: 99,
+    });
+    const oneCheckInUndone = {
+      ...habit,
+      completions: habit.completions.slice(0, -1),
+    };
+
+    expect(getGrowthStage(habit, shiftDate(startDate, 3))).toBe("Leafy plant");
+    expect(getGrowthStage(oneCheckInUndone, shiftDate(startDate, 3))).toBe(
+      "Sprout",
+    );
+    expect(getNextMilestone(oneCheckInUndone, shiftDate(startDate, 3))).toBe(
+      "1 more completion until your plant becomes a leafy plant.",
+    );
+    expect(
+      getCompletionsUntilNextMilestone(oneCheckInUndone, shiftDate(startDate, 3)),
+    ).toBe(1);
   });
 
   it("keeps the optional Flourished badge disabled by default", () => {
@@ -847,10 +882,16 @@ describe("difficulty validation and lifecycle", () => {
       const habit = makeHabit({
         difficulty,
         growthTotal,
+        completions: completionDatesFrom(startDate, growthTotal),
         plantSpecies: getDefaultSpecies(difficulty),
       });
 
-      expect(getNextMilestone(habit, startDate)).toContain(
+      expect(
+        getNextMilestone(
+          habit,
+          shiftDate(startDate, Math.max(0, growthTotal - 1)),
+        ),
+      ).toContain(
         `your plant becomes ${stagePhrase}`,
       );
     },
@@ -882,7 +923,9 @@ describe("difficulty validation and lifecycle", () => {
       goalOutcome: "reached",
     });
 
-    expect(getCompletionsUntilNextMilestone(fullyGrown, startDate)).toBeNull();
+    expect(
+      getCompletionsUntilNextMilestone(fullyGrown, shiftDate(startDate, 9)),
+    ).toBeNull();
     expect(getCompletionsUntilNextMilestone(completed, startDate)).toBeNull();
   });
 });

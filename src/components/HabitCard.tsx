@@ -34,7 +34,6 @@ import SavingsRose from "./SavingsRose";
 
 type HabitCardProps = {
   habit: GardenHabit;
-  growthTotal: number;
   today: string;
   streak: number;
   onToggleToday: () => void | Promise<void>;
@@ -75,7 +74,6 @@ const STAGE_ORDER: Record<GrowthStage, number> = {
 
 export default function HabitCard({
   habit,
-  growthTotal,
   today,
   streak,
   onToggleToday,
@@ -108,13 +106,7 @@ export default function HabitCard({
   );
   const canCheckIn =
     lifecycle.status === "active" && !lifecycle.needsReflection;
-  const stage = getGrowthStage(
-    {
-      ...habit,
-      growthTotal: Math.max(habit.growthTotal, growthTotal),
-    },
-    today,
-  );
+  const stage = getGrowthStage(habit, today);
   const previousStage = useRef(stage);
   const week = getWeeklySummary([habit], today).days;
   const resting = isPlantResting(habit, today);

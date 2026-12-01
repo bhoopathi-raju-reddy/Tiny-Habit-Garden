@@ -16,7 +16,6 @@ type DifficultyFilter = Difficulty | "all" | "savings";
 
 type ExpandedHabitTableProps = {
   habits: GardenHabit[];
-  growthTotals: Record<string, number>;
   today: string;
   onToggleToday: (habitId: string) => void | Promise<void>;
   onRename: (
@@ -55,7 +54,6 @@ export function filterHabits(
 
 export default function ExpandedHabitTable({
   habits,
-  growthTotals,
   today,
   onToggleToday,
   onRename,
@@ -130,24 +128,14 @@ export default function ExpandedHabitTable({
           </thead>
           <tbody>
             {filteredHabits.map((habit) => {
-              const habitWithCurrentGrowth = {
-                ...habit,
-                growthTotal: Math.max(
-                  habit.growthTotal,
-                  growthTotals[habit.id] ?? 0,
-                ),
-              };
-              const stage = getGrowthStage(habitWithCurrentGrowth, today);
+              const stage = getGrowthStage(habit, today);
               const health = getHealthState(habit, today);
-              const milestone = getNextMilestone(
-                habitWithCurrentGrowth,
-                today,
-              );
+              const milestone = getNextMilestone(habit, today);
               const isEditing = editingHabitId === habit.id;
 
               return (
                 <tr key={habit.id}>
-                  <td>
+                  <td data-label="Plant">
                     {habit.kind === "savings" ? (
                       <SavingsRose habit={habit} today={today} compact />
                     ) : (
@@ -158,7 +146,11 @@ export default function ExpandedHabitTable({
                       />
                     )}
                   </td>
-                  <th scope="row" className="habit-table-name">
+                  <th
+                    scope="row"
+                    className="habit-table-name"
+                    data-label="Name"
+                  >
                     {isEditing ? (
                       <form
                         className="habit-table-rename"
@@ -201,13 +193,15 @@ export default function ExpandedHabitTable({
                       </span>
                     )}
                   </th>
-                  <td>
+                  <td data-label="Difficulty">
                     {habit.kind === "savings"
                       ? "Savings"
                       : formatDifficulty(habit.difficulty)}
                   </td>
-                  <td>{formatStreak(calculateStreak(habit, today))}</td>
-                  <td>
+                  <td data-label="Streak">
+                    {formatStreak(calculateStreak(habit, today))}
+                  </td>
+                  <td data-label="Health">
                     {habit.kind === "savings" ? (
                       "Not applicable"
                     ) : (
@@ -220,8 +214,10 @@ export default function ExpandedHabitTable({
                       </>
                     )}
                   </td>
-                  <td className="habit-table-milestone">{milestone}</td>
-                  <td>
+                  <td className="habit-table-milestone" data-label="Next step">
+                    {milestone}
+                  </td>
+                  <td data-label="Actions">
                     <div className="habit-table-actions">
                       <label className="habit-table-check">
                         <input

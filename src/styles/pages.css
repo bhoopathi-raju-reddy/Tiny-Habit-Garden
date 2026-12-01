@@ -2042,3 +2042,21 @@
     flex-wrap: nowrap;
   }
 }
+
+@media (max-width: 560px) {
+  .site-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 10px;
+    padding-block: 3px;
+  }
+
+  .site-brand {
+    min-width: 0;
+  }
+
+  .site-account-control {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
+}

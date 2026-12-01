@@ -9,14 +9,12 @@ import type { GardenHabit } from "../logic/types";
 
 type MilestoneSummaryProps = {
   habits: GardenHabit[];
-  growthTotals: Record<string, number>;
   today: string;
   onSeeAll: (trigger: HTMLButtonElement) => void;
 };
 
 export default function MilestoneSummary({
   habits,
-  growthTotals,
   today,
   onSeeAll,
 }: MilestoneSummaryProps) {
@@ -32,9 +30,8 @@ export default function MilestoneSummary({
         habit.difficulty === "hard"
           ? []
           : GARDEN_RULES.growth.ongoingCompletionStages[habit.difficulty];
-      const next = stages.find(
-        (entry) => entry.completions > Math.max(habit.growthTotal, growthTotals[habit.id] ?? 0),
-      );
+      const completedTotal = getProgress(habit, today).completedDays;
+      const next = stages.find((entry) => entry.completions > completedTotal);
       return next
         ? `${stage} → ${next.stage}: ${distance} ${
             distance === 1 ? "check-in" : "check-ins"
@@ -57,29 +54,11 @@ export default function MilestoneSummary({
   }
   const majorMilestoneCount = habits.filter((habit) => {
     if (habit.kind === "savings") return false;
-    const stage = getGrowthStage(
-      {
-        ...habit,
-        growthTotal: Math.max(
-          habit.growthTotal,
-          growthTotals[habit.id] ?? 0,
-        ),
-      },
-      today,
-    );
+    const stage = getGrowthStage(habit, today);
     return stage === "Bloom" || stage === "Big tree";
   }).length;
   const upcomingMilestones = habits
     .map((habit) => ({
-      habit: {
-        ...habit,
-        growthTotal: Math.max(
-          habit.growthTotal,
-          growthTotals[habit.id] ?? 0,
-        ),
-      },
-    }))
-    .map(({ habit }) => ({
       habit,
       distance: getCompletionsUntilNextMilestone(habit, today),
     }))

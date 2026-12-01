@@ -4,7 +4,6 @@ import ExpandedHabitTable from "../components/ExpandedHabitTable";
 
 type HabitsPageProps = {
   habits: GardenHabit[];
-  growthTotals: Record<string, number>;
   today: string;
   onToggleToday: (habitId: string) => void | Promise<void>;
   onRename: (
@@ -18,7 +17,6 @@ type HabitsPageProps = {
 
 export default function HabitsPage({
   habits,
-  growthTotals,
   today,
   onToggleToday,
   onRename,
@@ -38,7 +36,6 @@ export default function HabitsPage({
       <section className="full-habits-table" aria-label="All active habits">
         <ExpandedHabitTable
           habits={habits}
-          growthTotals={growthTotals}
           today={today}
           onToggleToday={onToggleToday}
           onRename={onRename}

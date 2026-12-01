@@ -269,10 +269,7 @@ export function useAccountHabits(userId: string | null) {
         const currentHabit = current.habits.find((item) => item.id === id);
         if (!currentHabit) return current;
         const completionUpdate = toggleCompletion(currentHabit, today);
-        const growthTotal = Math.max(
-          current.growthTotals[id] ?? currentHabit.growthTotal,
-          completionUpdate.completions.length,
-        );
+        const growthTotal = completionUpdate.completions.length;
         const updatedHabit: GardenHabit = {
           ...currentHabit,
           completions: completionUpdate.completions,

@@ -376,11 +376,7 @@ export function getProgress(
   const goalWindow = getGoalWindow(habit);
   if (!goalWindow) {
     return {
-      completedDays: new Set(
-        habit.completions.filter(
-          (date) => isValidLocalDate(date) && date <= today,
-        ),
-      ).size,
+      completedDays: getRecordedCompletionTotal(habit, today),
       totalDays: null,
       progressPercent: null,
       daysLeft: null,
@@ -426,11 +422,18 @@ export function getProgress(
   };
 }
 
-function getHistoricCompletionTotal(habit: GardenHabit): number {
-  return Math.max(
-    habit.completions.length,
-    Number.isInteger(habit.growthTotal) ? habit.growthTotal : 0,
-  );
+function getRecordedCompletionTotal(
+  habit: GardenHabit,
+  today: string,
+): number {
+  return new Set(
+    habit.completions.filter(
+      (date) =>
+        isValidLocalDate(date) &&
+        date >= habit.startDate &&
+        date <= today,
+    ),
+  ).size;
 }
 
 function getTimedProgressForGrowth(
@@ -439,13 +442,10 @@ function getTimedProgressForGrowth(
   totalDays: number,
 ): number {
   const progress = getProgress(habit, today);
-  const historicCompletions = Math.max(
-    progress.completedDays,
-    getHistoricCompletionTotal(habit),
-  );
   return Math.min(
     GARDEN_RULES.calendar.percentageScale,
-    (historicCompletions / totalDays) * GARDEN_RULES.calendar.percentageScale,
+    (progress.completedDays / totalDays) *
+      GARDEN_RULES.calendar.percentageScale,
   );
 }
 
@@ -491,7 +491,7 @@ export function getGrowthStage(
     if (habit.difficulty === "hard") return "Seed";
     return getOngoingStage(
       habit.difficulty,
-      getHistoricCompletionTotal(habit),
+      getRecordedCompletionTotal(habit, today),
     );
   }
 
@@ -768,7 +768,7 @@ export function getNextMilestone(
   if (habit.durationType === "ongoing" && habit.difficulty !== "hard") {
     const entries =
       GARDEN_RULES.growth.ongoingCompletionStages[habit.difficulty];
-    const currentTotal = getHistoricCompletionTotal(habit);
+    const currentTotal = getRecordedCompletionTotal(habit, today);
     const next = entries.find((entry) => entry.completions > currentTotal);
     if (next) {
       const remaining = next.completions - currentTotal;
@@ -794,7 +794,7 @@ export function getCompletionsUntilNextMilestone(
     return calculateSavingsPetals(habit, today).daysUntilNextPetal;
   }
 
-  const completedTotal = getHistoricCompletionTotal(habit);
+  const completedTotal = getRecordedCompletionTotal(habit, today);
   if (habit.durationType === "ongoing") {
     if (habit.difficulty === "hard") return null;
     const next = GARDEN_RULES.growth.ongoingCompletionStages[

@@ -13,7 +13,7 @@ import {
   getPageRuleNumbers,
 } from "../content/ruleCopy";
 import { GARDEN_RULES, PLANT_SPECIES } from "../logic/constants";
-import { getWeeklySummary } from "../logic/habits";
+import { getHomeGardenSummary } from "../logic/homeSummary";
 import type { GardenHabit } from "../logic/types";
 import { IS_STATIC_MODE } from "../utils/buildMode";
 import { getPlantGalleryStage } from "../utils/plantPreview";
@@ -128,7 +128,7 @@ export default function HomePage({ habits, today }: HomePageProps) {
   const [selectedSpecies, setSelectedSpecies] =
     useState<(typeof PLANT_SPECIES)[number]["id"] | null>(null);
   const previewTrigger = useRef<HTMLButtonElement | null>(null);
-  const weeklySummary = getWeeklySummary(habits, today);
+  const gardenSummary = getHomeGardenSummary(habits, today);
   const ruleNumbers = getPageRuleNumbers();
   const ruleCopy = buildPageRuleCopy(ruleNumbers);
   const timeline = buildGrowthTimelineCopy();
@@ -242,11 +242,7 @@ export default function HomePage({ habits, today }: HomePageProps) {
               <div>
                 <p>Your garden this week</p>
                 <strong>
-                  {weeklySummary.totalCompletions === 0
-                    ? "A new garden is ready for its first check-in."
-                    : `${weeklySummary.totalCompletions} ${
-                        weeklySummary.totalCompletions === 1 ? "win" : "wins"
-                      } gathered`}
+                  {gardenSummary}
                 </strong>
               </div>
             </article>

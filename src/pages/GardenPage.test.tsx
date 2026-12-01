@@ -7,7 +7,6 @@ describe("GardenPage headings", () => {
     const markup = renderToStaticMarkup(
       <GardenPage
         habits={[]}
-        growthTotals={{}}
         today="2026-05-01"
         onPlantFirstHabit={vi.fn()}
         onArchive={vi.fn()}

@@ -47,6 +47,7 @@ describe("SQLite migrations", () => {
       { version: 4 },
       { version: 5 },
       { version: 6 },
+      { version: 7 },
     ]);
     expect(
       db.prepare("SELECT applied_at FROM schema_migrations WHERE version = 1").pluck().get(),
@@ -182,13 +183,16 @@ describe("SQLite migrations", () => {
       );
     database
       .prepare(
-        "INSERT INTO habits (id, user_id, name, created_at) VALUES (?, ?, ?, ?)",
+        `INSERT INTO habits
+           (id, user_id, name, created_at, growth_total)
+         VALUES (?, ?, ?, ?, ?)`,
       )
       .run(
         "existing-habit",
         "existing-user",
         "Stretch",
         "2026-01-01T00:00:00.000Z",
+        9,
       );
     database
       .prepare(
@@ -221,6 +225,12 @@ describe("SQLite migrations", () => {
         .pluck()
         .get("existing-habit"),
     ).toBe("2026-01-02");
+    expect(
+      database
+        .prepare("SELECT growth_total FROM habits WHERE id = ?")
+        .pluck()
+        .get("existing-habit"),
+    ).toBe(1);
     expect(
       database
         .prepare(
@@ -262,6 +272,7 @@ describe("SQLite migrations", () => {
       { version: 4 },
       { version: 5 },
       { version: 6 },
+      { version: 7 },
     ]);
     expect(
       database

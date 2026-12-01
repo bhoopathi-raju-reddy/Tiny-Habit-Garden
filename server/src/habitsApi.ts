@@ -1415,7 +1415,7 @@ function createHabitsRouter(database: SqliteDatabase): Router {
           .get(id, userId) as { count: number };
         database
           .prepare(
-            `UPDATE habits SET growth_total = MAX(growth_total, ?)
+            `UPDATE habits SET growth_total = ?
              WHERE id = ? AND user_id = ?`,
           )
           .run(completionCount.count, id, userId);
@@ -1472,6 +1472,20 @@ function createHabitsRouter(database: SqliteDatabase): Router {
                  WHERE habit_id = ? AND user_id = ? AND date = ?`,
               )
               .run(id, userId, date).changes;
+            if (deleted === 1) {
+              const completionCount = database
+                .prepare(
+                  `SELECT count(*) AS count FROM completions
+                   WHERE habit_id = ? AND user_id = ?`,
+                )
+                .get(id, userId) as { count: number };
+              database
+                .prepare(
+                  `UPDATE habits SET growth_total = ?
+                   WHERE id = ? AND user_id = ?`,
+                )
+                .run(completionCount.count, id, userId);
+            }
             return deleted === 1 ? "deleted" : "not-found";
           })
           .immediate()

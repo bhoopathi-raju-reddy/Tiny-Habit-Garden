@@ -19,7 +19,13 @@ try {
   const context = await browser.newContext({
     viewport: { width: 1100, height: 900 },
   });
-  await context.addInitScript(() => localStorage.clear());
+  await context.addInitScript(() => {
+    if (!sessionStorage.getItem("tiny-habit-garden:ui-smoke-initialized")) {
+      localStorage.clear();
+      sessionStorage.setItem("tiny-habit-garden:welcome-seen", "true");
+      sessionStorage.setItem("tiny-habit-garden:ui-smoke-initialized", "true");
+    }
+  });
   const page = await context.newPage();
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -96,10 +102,16 @@ try {
     return seededContext;
   };
 
+  await page.goto(route());
+  await page.getByText("A new garden is ready for its first check-in.").waitFor();
   await page.goto(route("app"));
   await page.getByRole("heading", { name: "Your tiny habits" }).waitFor();
   await page.getByText("Your garden is waiting for its first plant").waitFor();
   assert.equal(await page.locator(".garden-scene").getAttribute("data-plant-count"), "0");
+  assert.equal(
+    await page.locator(".garden-scene").getAttribute("aria-label"),
+    "Empty garden scene, ready for your first plant",
+  );
   assert.equal(await page.locator(".garden-decoration-flower").count(), 0);
   await save("empty-garden-dashboard.png", true);
   await page.locator(".garden-pane").screenshot({
@@ -108,7 +120,12 @@ try {
 
   await page.getByRole("button", { name: "Expand task list to full screen" }).click();
   await page.getByRole("dialog").getByRole("status").waitFor();
-  await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".expanded-pane-dialog").count(), 0);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
+    "Expand task list to full screen",
+  );
 
   await page.goto(route("garden"));
   await page.getByText("Your garden is waiting for its first plant").waitFor();
@@ -118,6 +135,13 @@ try {
     "Garden scene",
   );
   await save("empty-garden-page.png", true);
+  await page.getByRole("button", { name: "Explore garden extras" }).click();
+  await page.getByRole("dialog", { name: "Garden extras" }).waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.locator(".garden-extras-dialog").evaluate((dialog) => dialog.open),
+    false,
+  );
   await page.getByRole("button", { name: "Plant your first habit" }).last().click();
   await page.locator("#habit-name").waitFor();
 
@@ -131,11 +155,111 @@ try {
   await save("empty-filter-result.png", true);
   await page.getByRole("button", { name: "Clear filter" }).click();
   assert.equal(await page.locator(".habit-table tbody tr").count(), 4);
-  await page.getByRole("link", { name: "Quick Dashboard", exact: true }).click();
-  await page.locator('.garden-scene[data-plant-count="4"]').waitFor();
+
+  await page.goto(route());
+  assert.equal(
+    await page.locator(".home-stat-card strong").nth(1).textContent(),
+    "4 plants are in your garden · no check-ins this week yet.",
+  );
+  await page.goto(route("habits"));
+  const firstHabitRow = page.locator(".habit-table tbody tr").first();
+  const firstHabitCheckIn = firstHabitRow.getByRole("checkbox");
+  await firstHabitCheckIn.check();
+  await page.waitForFunction(() => {
+    const artwork = document.querySelector(".habit-table tbody tr .plant-art");
+    return (artwork?.getAttribute("alt") ?? artwork?.getAttribute("aria-label") ?? "")
+      .toLowerCase()
+      .includes("sprout stage");
+  });
+  assert.equal(
+    (await firstHabitRow.locator("td").nth(2).textContent())?.trim(),
+    "1 day",
+  );
+  assert.match(
+    await firstHabitRow.locator(".habit-table-milestone").textContent(),
+    /3 more completions/,
+  );
+  await page.goto(route());
+  assert.equal(
+    await page.locator(".home-stat-card strong").nth(1).textContent(),
+    "4 plants are in your garden · 1 check-in this week.",
+  );
+  await page.goto(route("habits"));
+  const updatedFirstHabitRow = page.locator(".habit-table tbody tr").first();
+  await updatedFirstHabitRow.getByRole("checkbox").uncheck();
+  assert.equal(
+    await updatedFirstHabitRow.locator("td").first().locator(".plant-art").evaluate(
+      (artwork) =>
+        (
+          artwork.getAttribute("alt") ??
+          artwork.getAttribute("aria-label") ??
+          ""
+        ).toLowerCase(),
+    ),
+    "tulsi, seed stage plant",
+  );
+  await page.waitForFunction(() => {
+    const stored = JSON.parse(
+      localStorage.getItem("tiny-habit-garden:guest:v2") ?? "null",
+    );
+    return stored?.habits?.every((habit) => habit.completions.length === 0);
+  });
+  await page.reload();
+  const reloadedRow = page.locator(".habit-table tbody tr").first();
+  await reloadedRow.waitFor();
+  assert.equal(await reloadedRow.getByRole("checkbox").isChecked(), false);
+  assert.equal(
+    await reloadedRow.locator("td").first().locator(".plant-art").evaluate(
+      (artwork) =>
+        (
+          artwork.getAttribute("alt") ??
+          artwork.getAttribute("aria-label") ??
+          ""
+        ).toLowerCase(),
+    ),
+    "tulsi, seed stage plant",
+  );
+  await reloadedRow.getByRole("button", { name: "Rename" }).click();
+  await reloadedRow.getByLabel("Rename Drink water").fill("Water pause");
+  await reloadedRow.getByRole("button", { name: "Save" }).click();
+  assert.equal(await reloadedRow.locator("th[scope='row']").textContent(), "Water pause");
+  page.once("dialog", (dialog) => dialog.accept());
+  await reloadedRow.getByRole("button", { name: "Remove" }).click();
+  assert.equal(await page.locator(".habit-table tbody tr").count(), 3);
+
+  await page.goto(route("app"));
+  await page.getByRole("button", { name: /What small habit do you want to grow/ }).click();
+  await page.locator("#habit-name").waitFor();
+  const minimumDateAfterToday = (days) =>
+    page.evaluate((minimumDays) => {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() + minimumDays - 1);
+      return [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("-");
+    }, days);
+  await page.locator("#habit-difficulty").selectOption("medium");
+  await page.locator("#habit-duration").selectOption("time_limited");
+  assert.equal(
+    await page.locator("#habit-end-date").getAttribute("min"),
+    await minimumDateAfterToday(20),
+  );
+  await page.getByText("Medium goals need at least 20 days, counting today.").waitFor();
+  await page.locator("#habit-difficulty").selectOption("hard");
+  assert.equal(
+    await page.locator("#habit-end-date").getAttribute("min"),
+    await minimumDateAfterToday(46),
+  );
+  await page.getByText("Hard goals need at least 46 days, counting today.").waitFor();
+  await page.locator("#habit-end-date").press("Escape");
+  assert.equal(await page.locator(".habit-form").count(), 0);
+  await page.locator('.garden-scene[data-plant-count="3"]').waitFor();
   assert.ok(await page.locator(".garden-decoration-flower").count() > 0);
 
-  for (const width of [600, 700, 768, 900, 1100, 1366]) {
+  for (const width of [320, 360, 375, 600, 700, 768, 900, 1100, 1366]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(route("about"));
     const header = page.locator(".site-header");
@@ -160,10 +284,34 @@ try {
     });
     assert.ok(metrics.height <= 84, `Header wraps at ${width}px`);
     assert.ok(metrics.scrollWidth <= metrics.clientWidth, `Header overflows at ${width}px`);
-    assert.ok(
-      Math.max(...metrics.centers) - Math.min(...metrics.centers) < 16,
-      `Header children do not share one row at ${width}px`,
-    );
+    if (width <= 560) {
+      const mobileRows = await header.evaluate((element) => {
+        const brand = element.querySelector(".brand");
+        const menu = element.querySelector(".site-pages-menu");
+        const account = element.querySelector(".site-account-control");
+        const brandName = brand.querySelector(".brand-name");
+        return {
+          brandMenuAligned:
+            Math.abs(
+              brand.getBoundingClientRect().top -
+                menu.getBoundingClientRect().top,
+            ) < 16,
+          accountBelowBrand:
+            account.getBoundingClientRect().top >
+            brand.getBoundingClientRect().top,
+          brandNameVisible:
+            brandName.scrollWidth <= brandName.clientWidth,
+        };
+      });
+      assert.ok(mobileRows.brandMenuAligned, `Header rows collide at ${width}px`);
+      assert.ok(mobileRows.accountBelowBrand, `Account control is misplaced at ${width}px`);
+      assert.ok(mobileRows.brandNameVisible, `Brand name is clipped at ${width}px`);
+    } else {
+      assert.ok(
+        Math.max(...metrics.centers) - Math.min(...metrics.centers) < 16,
+        `Header children do not share one row at ${width}px`,
+      );
+    }
     if (width <= 900) assert.equal(metrics.brandNote, "none");
     await page.locator(".site-header").screenshot({
       path: path.join(screenshotDirectory, `header-${width}.png`),
@@ -176,8 +324,11 @@ try {
   await page.getByRole("navigation", { name: "Main navigation" }).waitFor();
   await page.getByRole("navigation", { name: "Home sections" }).waitFor();
   await page.locator(".site-home-sections-menu > summary").click();
+  const firstFaq = page.locator(".faq-item").first();
+  await firstFaq.locator("summary").click();
+  assert.equal(await firstFaq.evaluate((item) => item.open), true);
 
-  for (const width of [600, 700, 768, 900, 1100, 1366]) {
+  for (const width of [320, 360, 375, 600, 700, 768, 900, 1100, 1366]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(route("app"));
     const header = page.locator(".app-header");
@@ -215,6 +366,39 @@ try {
       false,
       `Dashboard overflows at ${width}px`,
     );
+  }
+
+  for (const width of [320, 375, 600]) {
+    await page.setViewportSize({ width, height: 820 });
+    for (const pathname of [
+      "",
+      "garden",
+      "habits",
+      "plants",
+      "how-it-works",
+      "about",
+    ]) {
+      await page.goto(route(pathname));
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      assert.equal(overflow, false, `${pathname || "home"} overflows at ${width}px`);
+      if (width === 375 && ["", "garden", "habits"].includes(pathname)) {
+        await save(`${pathname || "home"}-mobile-375.png`, true);
+      }
+      if (pathname === "habits") {
+        const tableOverflow = await page.locator(".habit-table-scroll").evaluate(
+          (element) => element.scrollWidth > element.clientWidth,
+        );
+        assert.equal(
+          tableOverflow,
+          false,
+          `Habits table scrolls horizontally at ${width}px`,
+        );
+      }
+    }
   }
 
   await page.setViewportSize({ width: 1100, height: 900 });
@@ -339,7 +523,12 @@ try {
             `expanded-garden-${viewport.width}x${viewport.height}.png`,
           ),
         });
-        await dialog.getByRole("button", { name: "Close" }).click();
+        if (viewport.width === 1366) {
+          await seededPage.keyboard.press("Escape");
+          assert.equal(await dialog.count(), 0);
+        } else {
+          await dialog.getByRole("button", { name: "Close" }).click();
+        }
       }
     }
     await seededContext.close();
@@ -352,6 +541,10 @@ try {
   watchPage(galleryPage);
   await galleryPage.goto(route("plants"));
   await galleryPage.locator(".plant-gallery-full").waitFor();
+  await galleryPage.getByLabel("Filter by difficulty").selectOption("hard");
+  assert.equal(await galleryPage.locator(".plant-gallery-detail").count(), 4);
+  await galleryPage.getByLabel("Filter by difficulty").selectOption("all");
+  assert.equal(await galleryPage.locator(".plant-gallery-detail").count(), 13);
   await galleryPage.screenshot({
     path: path.join(screenshotDirectory, "plant-gallery.png"),
     fullPage: true,

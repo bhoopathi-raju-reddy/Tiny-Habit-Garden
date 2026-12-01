@@ -129,6 +129,11 @@ requests to the API on port 3001. Keep the frontend origin consistent with
 Database migrations run automatically at API startup. There is no separate
 migration command.
 
+Plant growth is derived from each habit's saved check-in dates. Existing guest
+gardens keep their habits and history; on load, any older cached growth total
+is reconciled to those dates. Account databases apply migration 007 to
+recalculate the same cached total without changing completion records.
+
 ## Tests and checks
 
 ```sh
@@ -137,11 +142,20 @@ npm run typecheck
 npm run build
 ```
 
-For browser-level responsive and guest-flow checks, serve the static Pages build
-at its repository subpath and run:
+For browser-level responsive and guest-flow checks, build a static guest bundle
+and start Vite's preview server in one PowerShell terminal:
 
 ```powershell
-$env:UI_BASE_URL = "http://localhost:4173/Tiny-Habit-Garden/"
+$env:VITE_STATIC_MODE = "true"
+Remove-Item Env:VITE_BASE -ErrorAction SilentlyContinue
+npm run build
+npx vite preview --host 127.0.0.1 --port 4173 --strictPort
+```
+
+In another terminal, run:
+
+```powershell
+$env:UI_BASE_URL = "http://localhost:4173/"
 npm run test:ui
 ```
 

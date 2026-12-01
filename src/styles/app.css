@@ -1079,6 +1079,125 @@
   flex-wrap: wrap;
 }
 
+@media (max-width: 700px) {
+  .habit-table-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .habit-table-filter {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .habit-table-filter select {
+    max-width: 70%;
+  }
+
+  .habit-table-scroll {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+
+  .habit-table {
+    display: block;
+  }
+
+  .habit-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .habit-table tbody {
+    display: grid;
+    gap: 10px;
+  }
+
+  .habit-table tbody tr {
+    display: grid;
+    min-width: 0;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+    padding: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 13px;
+    background: var(--color-paper);
+  }
+
+  .habit-table tbody td,
+  .habit-table tbody th {
+    display: block;
+    min-width: 0;
+    max-width: none;
+    padding: 5px 3px;
+    border: 0;
+    font-size: 0.78rem;
+    line-height: 1.4;
+    white-space: normal;
+  }
+
+  .habit-table tbody td::before,
+  .habit-table tbody th::before {
+    display: block;
+    margin-bottom: 3px;
+    color: var(--color-brown-soft);
+    font-size: 0.68rem;
+    font-weight: 800;
+  }
+
+  .habit-table tbody td::before {
+    content: attr(data-label);
+  }
+
+  .habit-table tbody th::before {
+    content: "Name";
+  }
+
+  .habit-table tbody td:first-child,
+  .habit-table tbody th[scope="row"] {
+    grid-row: 1;
+    align-self: center;
+  }
+
+  .habit-table tbody td:first-child {
+    grid-column: 1;
+  }
+
+  .habit-table tbody th[scope="row"] {
+    grid-column: 2;
+  }
+
+  .habit-table tbody td:nth-child(6),
+  .habit-table tbody td:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .habit-table tbody td:nth-child(3),
+  .habit-table tbody td:nth-child(4),
+  .habit-table tbody td:nth-child(5) {
+    white-space: normal;
+  }
+
+  .habit-table-milestone {
+    min-width: 0;
+  }
+
+  .habit-table-actions {
+    min-width: 0;
+  }
+
+  .habit-table-rename {
+    min-width: 0;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}
+
 .habit-section-heading .habit-form input {
   min-height: 42px;
 }
@@ -1456,9 +1575,10 @@
   }
 
   .app-header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 13px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
     margin-bottom: 23px;
   }
 
@@ -1468,9 +1588,10 @@
 
   .header-right {
     width: 100%;
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 10px;
+    align-items: center;
+    grid-column: 1 / -1;
+    justify-content: flex-end;
+    gap: 8px;
   }
 
   .account-control {

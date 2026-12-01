@@ -111,17 +111,9 @@ function parseStoredHabits(serialized: string): StoredHabits {
       : null;
   if (!rawHabits) return invalidSavedGarden();
 
-  const storedTotals =
-    isRecord(record?.growthTotals) && !Array.isArray(record.growthTotals)
-      ? record.growthTotals
-      : {};
   const habits: GardenHabit[] = [];
   for (const rawHabit of rawHabits) {
-    const rawId = isRecord(rawHabit) ? rawHabit.id : null;
-    const normalized = normalizeHabit(
-      rawHabit,
-      typeof rawId === "string" ? storedTotals[rawId] : undefined,
-    );
+    const normalized = normalizeHabit(rawHabit);
     if (!normalized) return invalidSavedGarden();
     habits.push(normalized);
   }
@@ -175,7 +167,6 @@ function invalidSavedGarden(): StoredHabits {
 
 function normalizeHabit(
   value: unknown,
-  storedGrowthTotal: unknown,
 ): GardenHabit | null {
   if (!isRecord(value)) return null;
   const { id, name, createdAt, completions } = value;
@@ -356,19 +347,6 @@ function normalizeHabit(
     if (note.trim()) completionNotes[date] = note.trim();
   }
 
-  const storedTotal =
-    typeof storedGrowthTotal === "number" &&
-    Number.isInteger(storedGrowthTotal) &&
-    storedGrowthTotal >= completions.length
-      ? storedGrowthTotal
-      : 0;
-  const habitTotal =
-    typeof value.growthTotal === "number" &&
-    Number.isInteger(value.growthTotal) &&
-    value.growthTotal >= completions.length
-      ? value.growthTotal
-      : 0;
-
   return {
     id,
     name,
@@ -378,7 +356,7 @@ function normalizeHabit(
     dailyAmount: dailyAmountValue,
     slotIndex: status === "active" ? slotIndexValue : null,
     archivedAt: archivedAtValue,
-    growthTotal: Math.max(completions.length, storedTotal, habitTotal),
+    growthTotal: completions.length,
     difficulty,
     durationType: durationTypeValue as DurationType,
     startDate,

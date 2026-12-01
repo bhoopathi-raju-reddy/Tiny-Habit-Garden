@@ -114,7 +114,7 @@ describe("readStoredHabits", () => {
     expect(readStoredHabits().issue?.source).toBe("load");
   });
 
-  it("preserves a plant's highest completion total after an undo", () => {
+  it("reconciles an old cached growth total to saved completion history", () => {
     const habit = {
       id: "habit-1",
       name: "Walk",
@@ -140,7 +140,7 @@ describe("readStoredHabits", () => {
           dailyAmount: 10,
           slotIndex: 0,
           archivedAt: null,
-          growthTotal: 10,
+          growthTotal: 1,
           difficulty: "easy",
           durationType: "ongoing",
           startDate: "2026-03-10",
@@ -154,7 +154,7 @@ describe("readStoredHabits", () => {
           completionNotes: {},
         },
       ],
-      growthTotals: { "habit-1": 10 },
+      growthTotals: { "habit-1": 1 },
       issue: null,
     });
   });
@@ -184,7 +184,7 @@ describe("readStoredHabits", () => {
       id: "habit-2",
       name: "Read",
       completions: ["2026-03-10", "2026-03-11"],
-      growthTotal: 7,
+      growthTotal: 2,
       difficulty: "easy",
       durationType: "ongoing",
       startDate: localStartDate,
@@ -227,7 +227,7 @@ describe("readStoredHabits", () => {
       name: "Read each day",
       createdAt: "2026-03-10T00:00:00.000Z",
       completions: ["2026-03-10"],
-      growthTotal: 5,
+      growthTotal: 1,
       difficulty: "hard",
       durationType: "time_limited",
       startDate: "2026-03-10",
@@ -250,7 +250,7 @@ describe("readStoredHabits", () => {
           key === HABIT_STORAGE_KEY
             ? JSON.stringify({
                 habits: [gardenHabit],
-                growthTotals: { "habit-3": 5 },
+                growthTotals: { "habit-3": 1 },
               })
             : null,
         ),

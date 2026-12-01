@@ -227,10 +227,7 @@ export function useHabits() {
       if (!habit) return current;
 
       const completionUpdate = toggleCompletion(habit, today);
-      const growthTotal = Math.max(
-        current.growthTotals[id] ?? habit.growthTotal,
-        completionUpdate.completions.length,
-      );
+      const growthTotal = completionUpdate.completions.length;
       const updatedHabit: GardenHabit = {
         ...habit,
         completions: completionUpdate.completions,

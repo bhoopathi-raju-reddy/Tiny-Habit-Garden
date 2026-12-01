@@ -29,7 +29,6 @@ import SavingsRose from "./SavingsRose";
 
 type GardenProps = {
   habits: GardenHabit[];
-  growthTotals: Record<string, number>;
   today: string;
   onPlantFirstHabit: () => void;
   panelTitle?: string;
@@ -111,7 +110,6 @@ function getPlantJitter(id: string, scale: number): CSSProperties {
 
 export default function Garden({
   habits,
-  growthTotals,
   today,
   onPlantFirstHabit,
   panelTitle = "Your garden",
@@ -181,13 +179,7 @@ export default function Garden({
         (sceneHeight - getGardenHorizonY(sceneHeight)) * 0.48
         ? "garden-plant-tooltip-below"
         : "garden-plant-tooltip-above";
-    const stage = getGrowthStage(
-      {
-        ...habit,
-        growthTotal: Math.max(habit.growthTotal, growthTotals[habit.id] ?? 0),
-      },
-      today,
-    );
+    const stage = getGrowthStage(habit, today);
     const health = getHealthState(habit, today);
     const ornaments = getPlantOrnaments(
       habit.id,
@@ -283,6 +275,14 @@ export default function Garden({
       </div>
       <div
         className="garden-scene"
+        role="group"
+        aria-label={
+          activeHabits.length === 0
+            ? "Empty garden scene, ready for your first plant"
+            : `Garden scene with ${activeHabits.length} ${
+                activeHabits.length === 1 ? "plant" : "plants"
+              }`
+        }
         data-plant-count={activeHabits.length}
         data-layout-ready={sceneSize.width > 0}
         ref={sceneRef}

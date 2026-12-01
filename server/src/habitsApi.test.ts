@@ -290,6 +290,21 @@ describe("owner-scoped habit API", () => {
     expect(
       (
         await apiRequest(
+          `/api/habits/${habitId}/completions/${today}`,
+          "DELETE",
+          undefined,
+          userACookie,
+        )
+      ).status,
+    ).toBe(204);
+    const undoneView = (await (
+      await apiRequest(`/api/habits/${habitId}`, "GET", undefined, userACookie)
+    ).json()) as { habit: { completions: string[]; growthTotal: number } };
+    expect(undoneView.habit.completions).toEqual([]);
+    expect(undoneView.habit.growthTotal).toBe(0);
+    expect(
+      (
+        await apiRequest(
           `/api/habits/${habitId}`,
           "DELETE",
           undefined,
