@@ -9,6 +9,16 @@ export const GRACE_DAYS = 1;
 export const MAX_HABIT_NAME_LENGTH = 40;
 export const WEEKLY_HISTORY_DAYS = 7;
 
+export const HABIT_SCHEDULE_CONFIG = {
+  weeklyTargetMinimum: 1,
+  weeklyTargetMaximum: 6,
+  weeklyMissDaysEquivalent: 3,
+  recentEditDays: 7,
+  recentEditDefaultEnabled: true,
+  maxPauseRanges: 365,
+  weekStartsOn: "monday" as "monday" | "sunday",
+};
+
 export const GARDEN_RULES = {
   limits: {
     activeHabitCaps: {

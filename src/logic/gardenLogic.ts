@@ -3,6 +3,7 @@ import {
   PLANT_SPECIES,
 } from "./constants.js";
 import { getTodayString, validateHabitName } from "./habits.js";
+import { isPausedOn, isScheduledOn } from "../habits/schedule.js";
 import type {
   Difficulty,
   DurationType,
@@ -321,13 +322,36 @@ export function getHealthState(
   let date = habit.startDate;
 
   while (date <= throughDate) {
+    if (isPausedOn(habit, date)) {
+      date = shiftLocalDate(date, GARDEN_RULES.calendar.dayIncrement);
+      continue;
+    }
+    const postDeadlineHard =
+      habit.difficulty === "hard" &&
+      habit.endDate !== null &&
+      compareLocalDates(date, habit.endDate) > 0 &&
+      compareLocalDates(today, habit.endDate) >
+        GARDEN_RULES.calendar.dayIncrement;
+    const scheduledForReplay =
+      postDeadlineHard || isScheduledOn(habit, date);
     if (completedDates.has(date)) {
+      if (!scheduledForReplay) {
+        healthLevel = Math.max(
+          GARDEN_RULES.health.levels.healthy,
+          healthLevel - GARDEN_RULES.health.oneStepRecovery,
+        );
+        date = shiftLocalDate(date, GARDEN_RULES.calendar.dayIncrement);
+        continue;
+      }
       missedDays = 0;
       healthLevel = Math.max(
         GARDEN_RULES.health.levels.healthy,
         healthLevel - GARDEN_RULES.health.oneStepRecovery,
       );
-    } else if (date !== today) {
+    } else if (
+      (date !== today || postDeadlineHard) &&
+      scheduledForReplay
+    ) {
       missedDays += GARDEN_RULES.calendar.dayIncrement;
       healthLevel = Math.max(
         healthLevel,

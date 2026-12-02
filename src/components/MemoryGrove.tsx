@@ -30,11 +30,12 @@ export default function MemoryGrove({
   const [showArchived, setShowArchived] = useState(false);
   const [message, setMessage] = useState("");
   const memories = habits.filter((habit) => {
+    if (habit.archivedAt) return showArchived;
     const status = evaluateHabitStatus(habit, today).status;
-    return status !== "active" && (showArchived || !habit.archivedAt);
+    return status !== "active" || showArchived;
   });
   const archivedCount = habits.filter(
-    (habit) => habit.status === "completed" && habit.archivedAt,
+    (habit) => Boolean(habit.archivedAt),
   ).length;
 
   async function handleArchive(
@@ -112,24 +113,23 @@ export default function MemoryGrove({
                     </details>
                   )}
                 </div>
-                {status === "completed" &&
-                  (habit.archivedAt ? (
-                    <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => void handleArchive(habit.id, onRestore)}
-                    >
-                      Restore
-                    </button>
-                  ) : (
-                    <button
-                      className="text-button"
-                      type="button"
-                      onClick={() => void handleArchive(habit.id, onArchive)}
-                    >
-                      Archive
-                    </button>
-                  ))}
+                {habit.archivedAt ? (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => void handleArchive(habit.id, onRestore)}
+                  >
+                    Restore
+                  </button>
+                ) : (
+                  <button
+                    className="text-button"
+                    type="button"
+                    onClick={() => void handleArchive(habit.id, onArchive)}
+                  >
+                    Archive
+                  </button>
+                )}
               </li>
             );
           })}

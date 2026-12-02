@@ -9,6 +9,11 @@ import {
 import { getTodayString } from "../logic/habits";
 import type { Difficulty, GardenHabitInput } from "../logic/types";
 import type { HabitActionResult } from "../hooks/useHabits";
+import {
+  HABIT_CATEGORY_OPTIONS,
+  HABIT_COLORS,
+  sanitizePlainText,
+} from "../habits/personalization";
 
 type HabitFormProps = {
   onAdd: (
@@ -63,6 +68,14 @@ export default function HabitForm({
   const [plantSpecies, setPlantSpecies] = useState(getDefaultSpecies("easy"));
   const [goalText, setGoalText] = useState("");
   const [goalNote, setGoalNote] = useState("");
+  const [scheduleType, setScheduleType] = useState<"every-day" | "weekdays" | "weekly-target">("every-day");
+  const [weekdaySet, setWeekdaySet] = useState<number[]>([1, 3, 5]);
+  const [weeklyTarget, setWeeklyTarget] = useState(3);
+  const [category, setCategory] = useState("Health");
+  const [customCategory, setCustomCategory] = useState("");
+  const [color, setColor] = useState<string>(HABIT_COLORS[0]);
+  const [reminderEnabled, setReminderEnabled] = useState(false);
+  const [reminderTime, setReminderTime] = useState("09:00");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -79,6 +92,28 @@ export default function HabitForm({
       setError(
         `Choose a whole daily amount from ₹${GARDEN_RULES.savings.minimumDailyAmount} to ₹${GARDEN_RULES.savings.maximumDailyAmount}.`,
       );
+      setNotice("");
+      return;
+    }
+    if (
+      kind === "habit" &&
+      difficulty !== "hard" &&
+      scheduleType === "weekdays" &&
+      weekdaySet.length === 0
+    ) {
+      setError("Choose at least one weekday for this habit.");
+      setNotice("");
+      return;
+    }
+    if (
+      kind === "habit" &&
+      difficulty !== "hard" &&
+      scheduleType === "weekly-target" &&
+      (!Number.isInteger(weeklyTarget) ||
+        weeklyTarget < 1 ||
+        weeklyTarget > 6)
+    ) {
+      setError("Choose a weekly target from 1 to 6 times.");
       setNotice("");
       return;
     }
@@ -110,6 +145,24 @@ export default function HabitForm({
               plantSpecies,
               goalText: difficulty === "hard" ? goalText : null,
               goalNote: difficulty === "hard" ? goalNote : null,
+              category: category === "Other"
+                ? sanitizePlainText(customCategory, 20) || "Other"
+                : category,
+              color,
+              reminder: {
+                enabled: reminderEnabled,
+                time: reminderTime,
+                days: [],
+                quietFrom: null,
+                quietUntil: null,
+                snoozedUntil: null,
+              },
+              schedules: [{
+                effectiveFrom: getTodayString(),
+                type: scheduleType,
+                ...(scheduleType === "weekdays" ? { weekdays: weekdaySet } : {}),
+                ...(scheduleType === "weekly-target" ? { weeklyTarget } : {}),
+              }],
             },
       );
     } catch {
@@ -290,6 +343,161 @@ export default function HabitForm({
               <option value="time_limited">Time-limited goal</option>
             </select>
           </label>
+        )}
+
+        {difficulty !== "hard" && kind === "habit" && (
+          <fieldset className="habit-form-schedule">
+            <legend>Schedule</legend>
+            <div className="habit-form-schedule-options">
+              <label>
+                <input
+                  type="radio"
+                  name={`${idPrefix}-schedule`}
+                  checked={scheduleType === "every-day"}
+                  onChange={() => setScheduleType("every-day")}
+                />
+                Every day
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`${idPrefix}-schedule`}
+                  checked={scheduleType === "weekdays"}
+                  onChange={() => setScheduleType("weekdays")}
+                />
+                Selected weekdays
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name={`${idPrefix}-schedule`}
+                  checked={scheduleType === "weekly-target"}
+                  onChange={() => setScheduleType("weekly-target")}
+                />
+                Weekly target
+              </label>
+            </div>
+            {scheduleType === "weekdays" && (
+              <div className="habit-form-weekdays" aria-label="Scheduled weekdays">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, weekday) => (
+                  <button
+                    key={label}
+                    type="button"
+                    aria-pressed={weekdaySet.includes(weekday)}
+                    onClick={() =>
+                      setWeekdaySet((current) =>
+                        current.includes(weekday)
+                          ? current.filter((item) => item !== weekday)
+                          : [...current, weekday].sort(),
+                      )
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+            {scheduleType === "weekly-target" && (
+              <label className="habit-form-weekly-target">
+                Times per week
+                <input
+                  type="number"
+                  min={1}
+                  max={6}
+                  value={weeklyTarget}
+                  onChange={(event) => {
+                    const next = Number(event.target.value);
+                    if (Number.isInteger(next) && next >= 1 && next <= 6) {
+                      setWeeklyTarget(next);
+                    }
+                  }}
+                />
+              </label>
+            )}
+            <p className="habit-form-schedule-summary" aria-live="polite">
+              {scheduleType === "every-day"
+                ? "Every day"
+                : scheduleType === "weekly-target"
+                  ? `${weeklyTarget} times a week`
+                  : weekdaySet.length
+                    ? ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+                        .filter((_, weekday) => weekdaySet.includes(weekday))
+                        .join(", ")
+                    : "Choose at least one weekday"}
+            </p>
+          </fieldset>
+        )}
+
+        {kind === "habit" && (
+          <fieldset className="habit-form-personalization">
+            <legend>Personal touches</legend>
+            <label>
+              Category
+              <select value={category} onChange={(event) => setCategory(event.target.value)}>
+                {HABIT_CATEGORY_OPTIONS.map((item) => (
+                  <option key={item} value={item}>{item}</option>
+                ))}
+                <option value="Other">Other / custom</option>
+              </select>
+            </label>
+            {category === "Other" && (
+              <label>
+                Custom category
+                <input
+                  value={customCategory}
+                  maxLength={20}
+                  onChange={(event) => setCustomCategory(event.target.value)}
+                />
+              </label>
+            )}
+            <fieldset className="habit-form-colors" aria-label="Color tag">
+              <legend>Color tag</legend>
+              {HABIT_COLORS.map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className="habit-color-button"
+                  aria-label={`Use color ${option}`}
+                  aria-pressed={color === option}
+                  style={{ backgroundColor: option }}
+                  onClick={() => setColor(option)}
+                />
+              ))}
+            </fieldset>
+            <label>
+              <input
+                type="checkbox"
+                checked={reminderEnabled}
+                onChange={async (event) => {
+                  const enabled = event.target.checked;
+                  if (enabled) {
+                    setNotice("Reminders work only while Tiny Habit Garden is open in this browser tab. Browser notifications are optional; account/cloud reminder sync is coming soon.");
+                    if ("Notification" in window) {
+                      try {
+                        await Notification.requestPermission();
+                      } catch {
+                        setNotice("Browser notifications are unavailable. A soft in-app reminder will be used.");
+                      }
+                    } else {
+                      setNotice("Browser notifications are unavailable. A soft in-app reminder will be used.");
+                    }
+                  }
+                  setReminderEnabled(enabled);
+                }}
+              />
+              Gentle reminder
+            </label>
+            {reminderEnabled && (
+              <label>
+                Reminder time
+                <input
+                  type="time"
+                  value={reminderTime}
+                  onChange={(event) => setReminderTime(event.target.value)}
+                />
+              </label>
+            )}
+          </fieldset>
         )}
 
         <div className="habit-form-plant-picker">

@@ -24,6 +24,7 @@ export default function SiteFooter() {
       <nav aria-label="Footer navigation">
         <Link to="/how-it-works">How it works</Link>
         <Link to="/plants">Plants</Link>
+        <Link to="/habits">Habits & data</Link>
         <Link to="/about">About</Link>
       </nav>
     </footer>

@@ -60,6 +60,21 @@ function createHabit(
     goalOutcome: input.difficulty === "hard" ? "pending" : null,
     goalOutcomeNote: null,
     completionNotes: {},
+    schedules: input.schedules ?? [{
+      effectiveFrom: input.startDate,
+      type: "every-day",
+    }],
+    pauses: input.pauses ?? [],
+    category: input.category ?? null,
+    color: input.color ?? null,
+    reminder: input.reminder ?? {
+      enabled: false,
+      time: "09:00",
+      days: [],
+      quietFrom: null,
+      quietUntil: null,
+      snoozedUntil: null,
+    },
   };
 }
 
@@ -220,6 +235,45 @@ export function useHabits() {
     });
   }
 
+  function pauseHabit(id: string, endDate: string | null = null): HabitActionResult {
+    const today = getTodayString();
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((habit) =>
+        habit.id === id
+          ? {
+              ...habit,
+              pauses: [
+                ...(habit.pauses ?? []),
+                { startDate: today, endDate },
+              ],
+            }
+          : habit,
+      ),
+    }));
+    return {};
+  }
+
+  function resumeHabit(id: string): HabitActionResult {
+    const today = getTodayString();
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((habit) =>
+        habit.id !== id
+          ? habit
+          : {
+              ...habit,
+              pauses: (habit.pauses ?? []).map((pause) =>
+                pause.endDate === null && today >= pause.startDate
+                  ? { ...pause, endDate: today }
+                  : pause,
+              ),
+            },
+      ),
+    }));
+    return {};
+  }
+
   function toggleToday(id: string): void {
     const today = getTodayString();
     setState((current) => {
@@ -246,6 +300,31 @@ export function useHabits() {
         growthTotals,
       };
     });
+  }
+
+  function toggleCompletionDate(id: string, date: string): void {
+    const today = getTodayString();
+    if (date > today) return;
+    const oldest = date;
+    if (oldest < today) {
+      const [year, month, day] = today.split("-").map(Number);
+      const cutoff = new Date(year, month - 1, day - (GARDEN_RULES.calendar.dayIncrement * 6));
+      const cutoffDate =
+        `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
+      if (date < cutoffDate) return;
+    }
+    setState((current) => ({
+      ...current,
+      habits: current.habits.map((habit) =>
+        habit.id === id
+          ? {
+              ...habit,
+              completions: toggleCompletion(habit, date).completions,
+              growthTotal: toggleCompletion(habit, date).completions.length,
+            }
+          : habit,
+      ),
+    }));
   }
 
   function setGoalOutcome(
@@ -352,8 +431,8 @@ export function useHabits() {
 
   function archiveHabit(id: string): HabitActionResult {
     const habit = habits.find((item) => item.id === id);
-    if (!habit || evaluateHabitStatus(habit, getTodayString()).status !== "completed") {
-      return { error: "Only completed plants can be archived." };
+    if (!habit) {
+      return { error: "That habit could not be found." };
     }
     setState((current) => ({
       ...current,
@@ -361,7 +440,6 @@ export function useHabits() {
         item.id === id
           ? {
               ...item,
-              status: "completed",
               slotIndex: null,
               archivedAt: new Date().toISOString(),
             }
@@ -376,10 +454,28 @@ export function useHabits() {
     if (!habit || !habit.archivedAt) {
       return { error: "This plant is not archived." };
     }
+    const today = getTodayString();
+    const refreshed = refreshGarden(habits, today);
+    const capacityError = getHabitCapacityError(
+      refreshed,
+      habit.kind,
+      habit.difficulty,
+    );
+    if (capacityError) return { error: capacityError };
+    const slotIndex = getFirstAvailableSlot(
+      refreshed.filter((item) => item.id !== id),
+      habit.kind,
+      habit.difficulty,
+    );
+    if (slotIndex === null) {
+      return { error: `Your ${habit.difficulty} rows are full. A spot was not available.` };
+    }
     setState((current) => ({
       ...current,
       habits: current.habits.map((item) =>
-        item.id === id ? { ...item, archivedAt: null } : item,
+        item.id === id
+          ? { ...item, archivedAt: null, slotIndex }
+          : item,
       ),
     }));
     return {};
@@ -427,7 +523,10 @@ export function useHabits() {
     addHabit,
     renameHabit,
     deleteHabit,
+    pauseHabit,
+    resumeHabit,
     toggleToday,
+    toggleCompletionDate,
     setGoalOutcome,
     replantHabit,
     archiveHabit,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GardenHabit } from "../logic/types";
-import { filterHabits } from "./ExpandedHabitTable";
+import { filterHabits, filterHabitsByCategory } from "./ExpandedHabitTable";
 
 const easyHabit: GardenHabit = {
   id: "easy-one",
@@ -27,5 +27,11 @@ const easyHabit: GardenHabit = {
 describe("filterHabits", () => {
   it("returns no habits when the selected difficulty has no matches", () => {
     expect(filterHabits([easyHabit], "hard")).toEqual([]);
+  });
+  it("combines category filtering with the selected difficulty list", () => {
+    const health = { ...easyHabit, category: "Health" };
+    const study = { ...easyHabit, id: "easy-study", category: "Study" };
+    expect(filterHabitsByCategory(filterHabits([health, study], "easy"), "Health"))
+      .toEqual([health]);
   });
 });

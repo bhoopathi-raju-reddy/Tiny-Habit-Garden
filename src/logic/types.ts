@@ -13,6 +13,34 @@ export type HabitStatus = "active" | "completed" | "withered";
 export type GoalOutcome = "pending" | "reached" | "not_reached";
 export type PlantHealth = "healthy" | "thirsty" | "wilting" | "withered";
 export type HabitKind = "habit" | "savings";
+export type ScheduleType = "every-day" | "weekdays" | "weekly-target";
+
+export type ScheduleVersion = {
+  effectiveFrom: string;
+  type: ScheduleType;
+  weekdays?: number[];
+  weeklyTarget?: number;
+};
+
+export type PauseRange = {
+  startDate: string;
+  endDate: string | null;
+};
+
+export type HabitReminder = {
+  enabled: boolean;
+  time: string;
+  days: number[];
+  quietFrom: string | null;
+  quietUntil: string | null;
+  snoozedUntil: string | null;
+};
+
+export type HabitTodayStatus =
+  | "due"
+  | "done"
+  | "not-scheduled"
+  | "paused";
 export type PlantSpeciesId = (typeof PLANT_SPECIES)[number]["id"];
 
 export type PlantStage = "Seed" | "Sprout" | "Leafy" | "Bloom";
@@ -44,6 +72,11 @@ export type GardenHabit = Habit & {
   goalOutcome: GoalOutcome | null;
   goalOutcomeNote: string | null;
   completionNotes?: Record<string, string>;
+  schedules?: ScheduleVersion[];
+  pauses?: PauseRange[];
+  category?: string | null;
+  color?: string | null;
+  reminder?: HabitReminder;
 };
 
 export type GardenHabitInput = Pick<
@@ -59,6 +92,11 @@ export type GardenHabitInput = Pick<
 > & {
   kind?: HabitKind;
   dailyAmount?: number;
+  schedules?: ScheduleVersion[];
+  pauses?: PauseRange[];
+  category?: string | null;
+  color?: string | null;
+  reminder?: HabitReminder;
 };
 
 export type WeeklySummary = {

@@ -18,6 +18,8 @@ import type {
 export const HABIT_STORAGE_KEY = "tiny-habit-garden:guest:v2";
 export const PREVIOUS_HABIT_STORAGE_KEY = "tiny-habit-garden:guest:v1";
 export const LEGACY_HABIT_STORAGE_KEY = "tiny-habit-garden:v1";
+export const HABIT_STORAGE_VERSION = 3;
+export const PRE_MIGRATION_BACKUP_PREFIX = "tiny-habit-garden:backup-before-v";
 
 export type StorageIssue = {
   source: "load" | "save";
@@ -68,6 +70,10 @@ export function readStoredHabits(): StoredHabits {
   if (sourceKey === HABIT_STORAGE_KEY || saved.issue) return saved;
 
   try {
+    const backupKey = `${PRE_MIGRATION_BACKUP_PREFIX}${HABIT_STORAGE_VERSION}`;
+    if (window.localStorage.getItem(backupKey) === null) {
+      window.localStorage.setItem(backupKey, serialized);
+    }
     window.localStorage.setItem(
       HABIT_STORAGE_KEY,
       JSON.stringify({
@@ -347,6 +353,125 @@ function normalizeHabit(
     if (note.trim()) completionNotes[date] = note.trim();
   }
 
+  const schedulesValue = value.schedules;
+  let schedules: GardenHabit["schedules"];
+  if (schedulesValue === undefined) {
+    schedules = [{ effectiveFrom: startDate, type: "every-day" }];
+  } else if (Array.isArray(schedulesValue)) {
+    schedules = [];
+    for (const item of schedulesValue) {
+      if (
+        !isRecord(item) ||
+        typeof item.effectiveFrom !== "string" ||
+        !isValidLocalDate(item.effectiveFrom) ||
+        (item.type !== "every-day" &&
+          item.type !== "weekdays" &&
+          item.type !== "weekly-target")
+      ) return null;
+      const weekdays =
+        item.type === "weekdays" && Array.isArray(item.weekdays)
+          ? [...new Set(item.weekdays)].filter(
+              (weekday): weekday is number =>
+                typeof weekday === "number" &&
+                Number.isInteger(weekday) &&
+                weekday >= 0 &&
+                weekday <= 6,
+            )
+          : undefined;
+      if (item.type === "weekdays" && (!weekdays || weekdays.length === 0)) return null;
+      const weeklyTarget =
+        item.type === "weekly-target" &&
+        typeof item.weeklyTarget === "number" &&
+        Number.isInteger(item.weeklyTarget) &&
+        item.weeklyTarget >= 1 &&
+        item.weeklyTarget <= 6
+          ? item.weeklyTarget
+          : undefined;
+      if (item.type === "weekly-target" && weeklyTarget === undefined) return null;
+      schedules.push({
+        effectiveFrom: item.effectiveFrom,
+        type: item.type,
+        ...(weekdays ? { weekdays } : {}),
+        ...(weeklyTarget !== undefined ? { weeklyTarget } : {}),
+      });
+    }
+    if (schedules.length === 0) return null;
+  } else {
+    return null;
+  }
+
+  const pausesValue = value.pauses;
+  const pauses: GardenHabit["pauses"] = [];
+  if (pausesValue !== undefined) {
+    if (!Array.isArray(pausesValue)) return null;
+    for (const item of pausesValue) {
+      if (
+        !isRecord(item) ||
+        typeof item.startDate !== "string" ||
+        !isValidLocalDate(item.startDate) ||
+        (item.endDate !== null &&
+          (typeof item.endDate !== "string" || !isValidLocalDate(item.endDate))) ||
+        (item.endDate !== null && item.endDate < item.startDate)
+      ) return null;
+      pauses.push({
+        startDate: item.startDate,
+        endDate: item.endDate as string | null,
+      });
+    }
+  }
+
+  const category =
+    typeof value.category === "string"
+      ? value.category.replace(/[<>]/g, "").trim().slice(0, 20) || null
+      : null;
+  const color =
+    typeof value.color === "string" ? value.color : null;
+  let reminder: GardenHabit["reminder"];
+  if (value.reminder === undefined) {
+    reminder = {
+      enabled: false,
+      time: "09:00",
+      days: [],
+      quietFrom: null,
+      quietUntil: null,
+      snoozedUntil: null,
+    };
+  } else if (isRecord(value.reminder)) {
+    const rawReminder = value.reminder;
+    const time =
+      typeof rawReminder.time === "string" &&
+      /^\d{2}:\d{2}$/.test(rawReminder.time)
+        ? rawReminder.time
+        : "09:00";
+    reminder = {
+      enabled: rawReminder.enabled === true,
+      time,
+      days: Array.isArray(rawReminder.days)
+        ? rawReminder.days.filter(
+            (day): day is number =>
+              typeof day === "number" &&
+              Number.isInteger(day) &&
+              day >= 0 &&
+              day <= 6,
+          )
+        : [],
+      quietFrom:
+        typeof rawReminder.quietFrom === "string"
+          ? rawReminder.quietFrom
+          : null,
+      quietUntil:
+        typeof rawReminder.quietUntil === "string"
+          ? rawReminder.quietUntil
+          : null,
+      snoozedUntil:
+        typeof rawReminder.snoozedUntil === "string"
+          ? rawReminder.snoozedUntil
+          : null,
+    };
+  } else {
+    return null;
+  }
+
   return {
     id,
     name,
@@ -371,6 +496,11 @@ function normalizeHabit(
         ? goalOutcomeNote.trim() || null
         : null,
     completionNotes,
+    schedules,
+    pauses,
+    category,
+    color,
+    reminder,
   };
 }
 

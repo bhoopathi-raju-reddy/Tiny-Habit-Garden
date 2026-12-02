@@ -257,6 +257,51 @@ export function useAccountHabits(userId: string | null) {
     [setArchiveState],
   );
 
+  const pauseHabit = useCallback(
+    (id: string, endDate: string | null = null): HabitActionResult => {
+      const today = getTodayString();
+      setState((current) => ({
+        ...current,
+        habits: current.habits.map((habit) =>
+          habit.id === id
+            ? {
+                ...habit,
+                pauses: [
+                  ...(habit.pauses ?? []),
+                  { startDate: today, endDate },
+                ],
+              }
+            : habit,
+        ),
+      }));
+      return {};
+    },
+    [],
+  );
+
+  const resumeHabit = useCallback(
+    (id: string): HabitActionResult => {
+      const today = getTodayString();
+      setState((current) => ({
+        ...current,
+        habits: current.habits.map((habit) =>
+          habit.id !== id
+            ? habit
+            : {
+                ...habit,
+                pauses: (habit.pauses ?? []).map((pause) =>
+                  pause.endDate === null && today >= pause.startDate
+                    ? { ...pause, endDate: today }
+                    : pause,
+                ),
+              },
+        ),
+      }));
+      return {};
+    },
+    [],
+  );
+
   const toggleToday = useCallback(
     async (id: string): Promise<void> => {
       const habit = state.habits.find((item) => item.id === id);
@@ -300,6 +345,35 @@ export function useAccountHabits(userId: string | null) {
       }
     },
     [reload, state.habits],
+  );
+
+  const toggleCompletionDate = useCallback(
+    async (id: string, date: string): Promise<void> => {
+      const today = getTodayString();
+      if (date > today) return;
+      const [year, month, day] = today.split("-").map(Number);
+      const cutoff = new Date(year, month - 1, day - (GARDEN_RULES.calendar.dayIncrement * 6));
+      const cutoffDate =
+        `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
+      if (date < cutoffDate) return;
+      const habit = state.habits.find((item) => item.id === id);
+      if (!habit) return;
+      const completing = !isCompletedOn(habit, date);
+      setState((current) => ({
+        ...current,
+        habits: current.habits.map((item) => {
+          if (item.id !== id) return item;
+          const completionUpdate = toggleCompletion(item, date);
+          return {
+            ...item,
+            completions: completionUpdate.completions,
+            growthTotal: completionUpdate.completions.length,
+          };
+        }),
+      }));
+      await accountApi.setCompletion(id, date, completing);
+    },
+    [state.habits],
   );
 
   const setGoalOutcome = useCallback(
@@ -445,9 +519,12 @@ export function useAccountHabits(userId: string | null) {
     addHabit,
     renameHabit,
     deleteHabit,
+    pauseHabit,
+    resumeHabit,
     archiveHabit,
     restoreHabit,
     toggleToday,
+    toggleCompletionDate,
     setGoalOutcome,
     replantHabit,
     loadExamples,

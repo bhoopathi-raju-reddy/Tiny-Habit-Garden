@@ -52,6 +52,16 @@ export function filterHabits(
   );
 }
 
+export function filterHabitsByCategory(
+  habits: GardenHabit[],
+  category: string,
+): GardenHabit[] {
+  if (category === "all") return habits;
+  return habits.filter(
+    (habit) => (habit.category ?? "Other") === category,
+  );
+}
+
 export default function ExpandedHabitTable({
   habits,
   today,
@@ -62,10 +72,16 @@ export default function ExpandedHabitTable({
   onTryExamples,
 }: ExpandedHabitTableProps) {
   const [filter, setFilter] = useState<DifficultyFilter>("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [editingHabitId, setEditingHabitId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState("");
   const [error, setError] = useState("");
-  const filteredHabits = filterHabits(habits, filter);
+  const difficultyFiltered = filterHabits(habits, filter);
+  const categoryNames = [...new Set(habits.map((habit) => habit.category ?? "Other"))].sort();
+  const filteredHabits = filterHabitsByCategory(
+    difficultyFiltered,
+    categoryFilter,
+  );
 
   function startRename(habit: GardenHabit) {
     setEditingHabitId(habit.id);
@@ -103,7 +119,10 @@ export default function ExpandedHabitTable({
           <button
             className="button button-soft"
             type="button"
-            onClick={() => setFilter("all")}
+            onClick={() => {
+              setFilter("all");
+              setCategoryFilter("all");
+            }}
           >
             Clear filter
           </button>
@@ -159,6 +178,30 @@ export default function ExpandedHabitTable({
                         <label className="sr-only" htmlFor={`rename-${habit.id}`}>
                           Rename {habit.name}
                         </label>
+                        <label className="habit-table-filter">
+                          Category
+                          <select
+                            value={categoryFilter}
+                            onChange={(event) => setCategoryFilter(event.target.value)}
+                          >
+                            <option value="all">All categories</option>
+                            {categoryNames.map((category) => (
+                              <option key={category} value={category}>{category}</option>
+                            ))}
+                          </select>
+                        </label>
+                        {(filter !== "all" || categoryFilter !== "all") && (
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setFilter("all");
+                              setCategoryFilter("all");
+                            }}
+                          >
+                            Clear filters
+                          </button>
+                        )}
                         <input
                           id={`rename-${habit.id}`}
                           value={draftName}

@@ -89,7 +89,9 @@ function RoutedApp() {
   const accountGarden = useAccountHabits(accountUser?.id ?? null);
   const habits = accountUser ? accountGarden.habits : guestGarden.habits;
   const activeHabits = habits.filter(
-    (habit) => evaluateHabitStatus(habit, today).status === "active",
+    (habit) =>
+      !habit.archivedAt &&
+      evaluateHabitStatus(habit, today).status === "active",
   );
   const activeSavingsExists = activeHabits.some(
     (habit) => habit.kind === "savings",
@@ -286,6 +288,14 @@ function RoutedApp() {
     }
   }
 
+  async function handleToggleHabitDate(habitId: string, date: string): Promise<void> {
+    if (accountUser) {
+      await accountGarden.toggleCompletionDate(habitId, date);
+    } else {
+      guestGarden.toggleCompletionDate(habitId, date);
+    }
+  }
+
   async function handleAddHabit(
     input: GardenHabitInput,
   ): Promise<HabitActionResult> {
@@ -427,6 +437,7 @@ function RoutedApp() {
       element: (
         <HabitsPage
           habits={activeHabits}
+          exportHabits={habits}
           today={today}
           onPlantFirstHabit={focusHabitInput}
           onTryExamples={loadExampleHabits}
@@ -642,6 +653,19 @@ function RoutedApp() {
                                           habit.id,
                                           input,
                                         )
+                                  }
+                                  onPause={() =>
+                                    accountUser
+                                      ? accountGarden.pauseHabit(habit.id)
+                                      : guestGarden.pauseHabit(habit.id)
+                                  }
+                                  onResume={() =>
+                                    accountUser
+                                      ? accountGarden.resumeHabit(habit.id)
+                                      : guestGarden.resumeHabit(habit.id)
+                                  }
+                                  onTogglePastDay={(date) =>
+                                    handleToggleHabitDate(habit.id, date)
                                   }
                                 />
                               ))}

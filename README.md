@@ -25,6 +25,10 @@ rest, never a reason for guilt.
 - Verify email addresses and reset passwords using single-use email links.
 - Use the responsive interface with a keyboard, including Enter, Space, and
   Escape.
+- Create every-day, selected-weekday or weekly-target habits, pause rest
+  periods and review Progress history.
+- Add categories, color tags and optional gentle in-browser reminders.
+- Archive active habits in the Memory Grove and export or preview local backups.
 
 ## Public pages and navigation
 
@@ -55,6 +59,26 @@ deep links and refreshes on GitHub Pages.
 Leave these build variables unset for local development and the Express
 production build: `VITE_BASE` defaults to `/`, and accounts remain enabled.
 The Pages workflow does not deploy or include the Express/SQLite backend.
+
+## Habit tools
+
+Easy and Medium habits can use every day, selected weekdays or a weekly target.
+Hard goals remain daily-only. Schedule versions are append-only, while pause
+ranges freeze health and do not count as missed. Check-ins on non-scheduled
+days remain valid bonus completions and never change due status. Weekly streaks
+count consecutive met Monday-start or Sunday-start weeks according to the
+selected week setting.
+
+The Progress view uses scheduled days for completion rates and shows extra
+days separately. The last seven calendar days can be edited behind a visible
+mode. Reminders need the app to remain open in a browser tab; there is no
+service worker or push system. When notifications are denied or unavailable,
+the app uses a quiet in-app fallback.
+
+The Habits page provides category and difficulty filtering, local JSON
+backups, CSV history export and restore preview. Replace and merge restore
+actions are confirmed before data changes. All guest data remains on this
+device.
 
 ## Desktop dashboard and habit form
 

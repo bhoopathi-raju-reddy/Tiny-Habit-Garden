@@ -31,6 +31,12 @@ import type { HabitActionResult } from "../hooks/useHabits";
 import HabitForm from "./HabitForm";
 import Plant from "./Plant";
 import SavingsRose from "./SavingsRose";
+import HabitProgressView from "./HabitProgressView";
+import {
+  getHabitTodayStatus,
+  getWeeklyProgress,
+  getScheduleAt,
+} from "../habits/schedule";
 
 type HabitCardProps = {
   habit: GardenHabit;
@@ -48,6 +54,9 @@ type HabitCardProps = {
   onReplant: (
     input: GardenHabitInput,
   ) => HabitActionResult | Promise<HabitActionResult>;
+  onPause: () => HabitActionResult | Promise<HabitActionResult>;
+  onResume: () => HabitActionResult | Promise<HabitActionResult>;
+  onTogglePastDay: (date: string) => void | Promise<void>;
 };
 
 function formatWeekday(date: string): string {
@@ -81,12 +90,16 @@ export default function HabitCard({
   onDelete,
   onSetGoalOutcome,
   onReplant,
+  onPause,
+  onResume,
+  onTogglePastDay,
 }: HabitCardProps) {
   const [expanded, setExpanded] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(habit.name);
   const [editError, setEditError] = useState("");
   const [editNotice, setEditNotice] = useState("");
+  const [stageAnnouncement, setStageAnnouncement] = useState("");
   const [celebrating, setCelebrating] = useState(false);
   const [growing, setGrowing] = useState(false);
   const [reflectionNote, setReflectionNote] = useState(
@@ -99,6 +112,11 @@ export default function HabitCard({
   const growthTimer = useRef<number | null>(null);
   const completedToday = isCompletedOn(habit, today);
   const lifecycle = evaluateHabitStatus(habit, today);
+  const todayStatus = getHabitTodayStatus(habit, today);
+  const schedule = getScheduleAt(habit, today);
+  const weeklyProgress = schedule.type === "weekly-target"
+    ? getWeeklyProgress(habit, today)
+    : null;
   const health = lifecycle.health;
   const progress = getProgress(habit, today);
   const plantSpecies = PLANT_SPECIES.find(
@@ -129,6 +147,13 @@ export default function HabitCard({
 
     if (STAGE_ORDER[stage] <= STAGE_ORDER[oldStage]) {
       setGrowing(false);
+      return;
+    }
+
+    if (typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setGrowing(false);
+      setStageAnnouncement(`${habit.name} reached ${stage}.`);
       return;
     }
 
@@ -247,6 +272,9 @@ export default function HabitCard({
       data-kind={habit.kind}
     >
       <h3 className="sr-only">{habit.name}</h3>
+      <p className="sr-only" aria-live="polite">
+        {stageAnnouncement}
+      </p>
       <div className="task-row">
         <label className={`task-row-check${completedToday ? " is-done" : ""}`}>
           <input
@@ -271,7 +299,17 @@ export default function HabitCard({
           >
             {completedToday ? "✓" : ""}
           </span>
-          <span className="task-row-check-label">Done today</span>
+          <span className="task-row-check-label">
+            {weeklyProgress
+              ? `${weeklyProgress.completed} of ${weeklyProgress.target} this week`
+              : todayStatus === "done"
+                ? "Done"
+                : todayStatus === "paused"
+                  ? "Resting (paused)"
+                  : todayStatus === "not-scheduled"
+                    ? "Not scheduled today"
+                    : "Due today"}
+          </span>
         </label>
         <button
           className="task-row-expand"
@@ -394,8 +432,33 @@ export default function HabitCard({
               <strong>Goal note:</strong> {habit.goalNote}
             </p>
           )}
+          {habit.kind === "habit" && (
+            todayStatus === "paused" ? (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => void onResume()}
+              >
+                Resume habit
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => void onPause()}
+              >
+                Pause until I resume
+              </button>
+            )
+          )}
 
           <p className="habit-milestone">{getNextMilestone(habit, today)}</p>
+
+          <HabitProgressView
+            habit={habit}
+            today={today}
+            onTogglePastDay={onTogglePastDay}
+          />
 
           {lifecycle.needsReflection && (
             <section

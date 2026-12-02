@@ -311,6 +311,24 @@ export const SITE_CONTENT = {
           "The rose is a self-reported daily goal. It never connects to a bank or asks for financial details.",
       },
       {
+        id: "habit-tools",
+        title: "Schedules, progress and data",
+        body:
+          "Easy and Medium habits can follow every day, selected weekdays or a weekly target. Paused ranges rest the habit and freeze plant health; check-ins on bonus or non-scheduled days still count without changing due status. The Progress view shows calendar history, scheduled completion rates and recent-day editing for the last seven days.",
+      },
+      {
+        id: "reminders-personalization",
+        title: "Reminders and personal touches",
+        body:
+          "Optional gentle reminders work only while Tiny Habit Garden is open in a browser tab. Browser notifications require permission; a quiet in-app fallback is always available. Categories and color tags organize habits without changing plant art. Reminders never fire for paused, not-scheduled or completed habits.",
+      },
+      {
+        id: "archive-backup",
+        title: "Archive and backup",
+        body:
+          "Any habit can be archived from the Memory Grove while keeping its history and story. The Habits page offers JSON backup and CSV history export, plus local restore preview. All guest data stays on this device.",
+      },
+      {
         id: "guest-account",
         title: "Guest or account",
         body:
